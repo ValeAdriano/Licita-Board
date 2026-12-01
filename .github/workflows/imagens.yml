@@ -42,19 +42,19 @@ jobs:
         env: { DONO: "${{ github.repository_owner }}" }
         run: echo "REG=ghcr.io/$(printf '%s' "$DONO" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
       - name: vv-postgres
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with: { context: db, push: true, tags: "${{ env.REG }}/vv-postgres:${{ env.VERSAO }}", build-args: "COM_PGTAP=0" }
       - name: vv-migracoes
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with: { context: db, file: db/Dockerfile.migracoes, push: true, tags: "${{ env.REG }}/vv-migracoes:${{ env.VERSAO }}" }
       - name: vv-api
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with: { context: apps/api, push: true, tags: "${{ env.REG }}/vv-api:${{ env.VERSAO }}" }
       - name: vv-worker
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with: { context: apps/worker, push: true, tags: "${{ env.REG }}/vv-worker:${{ env.VERSAO }}" }
       - name: vv-web
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with: { context: ., file: infra/caddy/Dockerfile, push: true, tags: "${{ env.REG }}/vv-web:${{ env.VERSAO }}" }
 
   # Só depois das 5 imagens publicadas; único job com escrita no repositório.
