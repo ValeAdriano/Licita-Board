@@ -20,6 +20,7 @@ interface Edital {
 interface Trecho { id: string; arquivoTitulo: string | null; pagina: number; origemExtracao: string; texto: string }
 
 const ARQUIVO: Record<string, string> = { pendente: 'Na fila', quarentena: 'Em verificação', liberado: 'Liberado', bloqueado: 'Bloqueado', grande_demais: 'Grande demais', falhou: 'Falhou' }
+const EXTRACAO: Record<string, string> = { pendente: 'na fila', ok: 'pronto', parcial: 'parcial', ocr: 'lido por OCR', falhou: 'falhou', nao_suportado: 'formato não suportado' }
 const CAMPO: Record<string, string> = { itens: 'itens', arquivos: 'arquivos', objeto: 'objeto', situacao: 'situação', data_encerramento_propostas: 'fim do prazo de propostas', data_abertura_propostas: 'abertura de propostas', valor_estimado: 'valor estimado' }
 
 // Edital público (Fase 04): dados do órgão, itens individualizados, arquivos originais com hash e origem,
@@ -32,7 +33,7 @@ export default function PaginaEdital() {
   const acomp = useEnvio()
   const [comparando, setComparando] = useState<number | null>(null)
   if (e.erro) return <p className="px-4 py-10 text-center text-sm text-tertiary">Edital não encontrado ou sem permissão.</p>
-  if (!e.dados) return <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p>
+  if (!e.dados) return <p role="status" className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p>
   const d = e.dados
   return (
     <Pagina larga>
@@ -46,8 +47,8 @@ export default function PaginaEdital() {
             {empresa && pode('agenda', 'cadastrar') ? (
               <Botao carregando={acomp.enviando} onClick={() => void acomp.enviar(async () => { const r = await chamar<{ id: string }>('POST', `/empresas/${empresa.empresaId}/acompanhamentos`, { editalId: d.id }); void navegar(`/agenda/acompanhamentos/${r.id}`) })}>Acompanhar na agenda</Botao>
             ) : null}
-            {d.linkOrigem ? <Botao variante="secundario" onClick={() => window.open(d.linkOrigem ?? '', '_blank', 'noopener,noreferrer')}>Registro oficial no PNCP</Botao> : null}
-            {d.linkPortal ? <Botao variante="secundario" onClick={() => window.open(d.linkPortal ?? '', '_blank', 'noopener,noreferrer')}>Portal de origem</Botao> : null}
+            {d.linkOrigem ? <Botao variante="secundario" onClick={() => window.open(d.linkOrigem ?? '', '_blank', 'noopener,noreferrer')}>Registro oficial no PNCP<span className="sr-only"> (abre em nova aba)</span></Botao> : null}
+            {d.linkPortal ? <Botao variante="secundario" onClick={() => window.open(d.linkPortal ?? '', '_blank', 'noopener,noreferrer')}>Portal de origem<span className="sr-only"> (abre em nova aba)</span></Botao> : null}
           </>
         }
       />
@@ -64,7 +65,7 @@ export default function PaginaEdital() {
       <h2>Itens ({d.itens.length})</h2>
       <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
         {d.itens.map((i) => (
-          <div key={i.id} className={`flex min-h-14 w-full flex-wrap items-center gap-3 px-4 py-3 text-left ${i.retirado ? 'opacity-55' : ''}`}>
+          <div key={i.id} className={`flex min-h-14 w-full flex-wrap items-center gap-3 px-4 py-3 text-left ${i.retirado ? 'text-tertiary' : ''}`}>
             <span className="flex min-w-48 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
               <strong>Item {i.numeroItem}{i.retirado ? ' (retirado em retificação)' : ''}</strong>
               <span><bdi>{i.descricao}</bdi></span>
@@ -116,7 +117,7 @@ function Arquivos({ arquivos }: { arquivos: Arquivo[] }) {
         ) : null}
         {a.motivoCompactado ? <p className={a.statusCompactado === 'extraido' ? 'text-sm text-tertiary' : 'text-sm font-medium text-warning-primary'}>{a.motivoCompactado}</p> : null}
         <span className="text-sm text-tertiary [overflow-wrap:anywhere]">
-          {ARQUIVO[a.statusArquivo] ?? a.statusArquivo}{a.motivo ? ` (${a.motivo})` : ''} · texto: {a.statusExtracao}{a.paginas ? ` · ${a.paginas} páginas` : ''}
+          {ARQUIVO[a.statusArquivo] ?? a.statusArquivo}{a.motivo ? ` (${a.motivo})` : ''} · texto: {EXTRACAO[a.statusExtracao] ?? a.statusExtracao}{a.paginas ? ` · ${a.paginas} páginas` : ''}
         </span>
       </div>
       {a.statusArquivo === 'liberado' ? <Botao variante="secundario" onClick={() => void baixar(a)}>Baixar</Botao> : null}

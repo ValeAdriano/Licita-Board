@@ -11,7 +11,7 @@ const NOME: Record<Tarefa['nivel'], string> = { urgente: 'Urgente', atencao: 'At
 // logo abaixo. Só aparecem os módulos que a pessoa pode ver (a API decide); sem pendência, a tela diz que está tudo em dia.
 export function CentralDeTrabalho() {
   const { dados, carregando } = useTarefas()
-  if (!dados) return carregando ? <p className="text-sm text-tertiary">Carregando o que precisa da sua atenção…</p> : null
+  if (!dados) return carregando ? <p role="status" className="text-sm text-tertiary">Carregando o que precisa da sua atenção…</p> : null
   const urgentes = dados.itens.filter((t) => t.nivel === 'urgente').length
   const atencao = dados.itens.filter((t) => t.nivel === 'atencao').length
   const visiveis = dados.itens.slice(0, 12)

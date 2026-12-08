@@ -19,7 +19,7 @@ export default function PecaPagina() {
   const det = useGet<Peca>(empresaId && id ? `/empresas/${empresaId}/juridico/pecas/${id}` : null)
   if (!empresaId || !id) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
   if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Peça não encontrada ou sem permissão.</p>
-  if (!det.dados) return <p className="text-sm text-tertiary">Carregando…</p>
+  if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   return <Conteudo key={det.dados.status + (det.dados.validadaEm ?? '')} empresaId={empresaId} p={det.dados} pode={pode} recarregar={det.recarregar} />
 }
 

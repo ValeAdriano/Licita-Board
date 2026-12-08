@@ -1,6 +1,6 @@
 # Comece aqui · passagem de bastão entre agentes
 
-Primeiro arquivo para quem assume o desenvolvimento (qualquer agente ou pessoa). **Mantenha-o atualizado a cada bloco de trabalho** (AGENTS.md regra 20): estado real, pendências e próximos passos. Última atualização: 2026-11-26 (Q-43, arquivo do recurso e da concorrente no jurídico).
+Primeiro arquivo para quem assume o desenvolvimento (qualquer agente ou pessoa). **Mantenha-o atualizado a cada bloco de trabalho** (AGENTS.md regra 20): estado real, pendências e próximos passos. Última atualização: 2026-12-07 (revisão de acessibilidade/UI do front; fila sem item desbloqueado).
 
 ## 1. Regras que mais custam caro quando esquecidas
 
@@ -49,7 +49,7 @@ Plano de marcos, MVP e sprints: [`../roadmap-marcos.md`](../roadmap-marcos.md) (
 - **Reautenticação nas aprovações (S5)**: `priv.aprovar_peca/aprovar_proposta/aprovar_preco` recebem o token de step-up (`core.exigir_step_up`); a API aceita `stepUp` no corpo e o front usa `useReautenticacao` (tenta sem token; se a API responder 403 abre o modal do TOTP e repete). Em pgTAP use `tests.step_up('usuario_a', '<escopo>')`; em e2e, `lembrarMfa` no `entrar` e `stepUp(app, token, escopo)` de `test/apoio.ts` (o token de sessão muda depois do step-up).
 - **Isolamento A x B**: as 56 tabelas `priv` têm teste em `db/tests/isolamento/`; helpers `tests.cena_cadastros()`, `tests.dml_bloqueado()` e `tests.leitura()` (000_helpers). `python3 scripts/check_isolation_coverage.py` passa.
 
-- **Padrões de usabilidade do front (revisão de UX, 2026-11-05)** — mantenha ao criar telas: (1) o **Início é uma central de trabalho**: `GET /empresas/:e/tarefas` (`apps/api/src/tarefas`) lista pendências com **link direto ao item**, só dos módulos que a pessoa vê, e alimenta o "Precisa da sua atenção" e os selos vermelhos do menu (`features/tarefas`); nova pendência = nova consulta nesse controller, não uma tela nova; (2) **estado na URL**: abas e filtros usam `?aba=`/`?q=` (Jurídico, Oportunidades, Busca) para que atalhos, notificações e o botão voltar levem direto ao ponto certo; (3) **busca rápida em todas as telas** (`/` ou Ctrl/Cmd+K, `features/busca/BuscaRapida`); (4) **notificação abre o item com um clique** (marca como lida e navega, trocando de empresa se preciso); (5) **avisos permanentes recolhidos** (`AvisoNota`, uma linha com "Ler tudo"), nunca um bloco longo empurrando o trabalho; (6) formulários de criação recolhidos atrás de um botão e listas com filtro "em andamento" por padrão; (7) indicadores zerados não viram cartões. Veja também `features/tarefas/tarefas.test.tsx`.
+- **Padrões de usabilidade do front (revisão de UX, 2026-11-05)** — mantenha ao criar telas: (1) o **Início é uma central de trabalho**: `GET /empresas/:e/tarefas` (`apps/api/src/tarefas`) lista pendências com **link direto ao item**, só dos módulos que a pessoa vê, e alimenta o "Precisa da sua atenção" e os selos vermelhos do menu (`features/tarefas`); nova pendência = nova consulta nesse controller, não uma tela nova; (2) **estado na URL**: abas e filtros usam `?aba=`/`?q=` (Jurídico, Oportunidades, Busca) para que atalhos, notificações e o botão voltar levem direto ao ponto certo; (3) **busca rápida em todas as telas** (`/` ou Ctrl/Cmd+K, `features/busca/BuscaRapida`); (4) **notificação abre o item com um clique** (marca como lida e navega, trocando de empresa se preciso); (5) **avisos permanentes recolhidos** (`AvisoNota`, uma linha com "Ler tudo"), nunca um bloco longo empurrando o trabalho; (6) formulários de criação recolhidos atrás de um botão e listas com filtro "em andamento" por padrão; (7) indicadores zerados não viram cartões; (8) **acessibilidade (revisão 2026-12-07)**: todo link/botão clicável tem `focus-visible` com `outline-focus-ring`, "Carregando…" leva `role="status"`, link `target="_blank"` leva `<span className="sr-only"> (abre em nova aba)</span>`, enum nunca aparece cru (mapa de rótulos com fallback), shell tem "Ir para o conteúdo" (`main#conteudo`). Veja também `features/tarefas/tarefas.test.tsx`.
 
 ## 4. Estado por fase (conferido contra o código em 2026-11-07, Q-01; resumo; o detalhe está em [`../roadmap.md`](../roadmap.md) e nas specs)
 
@@ -86,6 +86,8 @@ Plano de marcos, MVP e sprints: [`../roadmap-marcos.md`](../roadmap-marcos.md) (
 6. Fase 06: para ligar a IA, a empresa cadastra a chave em Cadastros → IA e usa "Testar a chave" (sem tocar no `.env`); confira o plano do provedor (sem treino com os dados) e acompanhe a primeira extração real (nunca rodou com chave válida). O worker precisa de `VV_KEK` (o `compose.yml` já passa).
 
 - O cruzamento de documentos (RF-05.15) considera todos os documentos da empresa com validade, não só os exigidos pelo edital (falta o checklist por edital).
+
+**Fila em 2026-12-07:** nenhum item `pronto`; todos os restantes dependem do Adriano, do jurídico ou de insumo externo (ver §6 e `fila.md`). Desbloqueie aprovando os rascunhos abaixo ou respondendo as decisões.
 
 **Rascunhos aguardando aprovação (2026-11-26):** spec 13 inteira (§9), spec 07 §9 (cenários salvos de preço, perguntas §9.11) e spec 09 §6 (alerta durante a sessão, perguntas §6.11).
 

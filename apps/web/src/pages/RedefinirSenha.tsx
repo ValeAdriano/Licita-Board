@@ -48,7 +48,7 @@ export default function RedefinirSenha() {
           </Botao>
         </form>
       )}
-      <Link to="/entrar" className="text-sm text-tertiary [overflow-wrap:anywhere] text-center">
+      <Link to="/entrar" className="text-sm text-tertiary underline [overflow-wrap:anywhere] text-center">
         Ir para entrar
       </Link>
     </TelaAcesso>

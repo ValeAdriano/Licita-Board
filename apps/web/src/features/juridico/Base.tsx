@@ -31,7 +31,7 @@ export function Base({ empresaId }: { empresaId: string }) {
         <ul className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl ring-1 ring-secondary">
           {(lista.dados ?? []).map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-3 p-3">
-              <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]"><strong><bdi>{e.titulo}</bdi></strong> · {TIPO_BASE[e.tipo] ?? e.tipo}{e.numero ? ` ${e.numero}` : ''}{e.orgao ? ` (${e.orgao})` : ''}{e.dispositivo ? ` · ${e.dispositivo}` : ''}<br /><a href={e.linkOficial} target="_blank" rel="noreferrer noopener">Fonte oficial</a></span>
+              <span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]"><strong><bdi>{e.titulo}</bdi></strong> · {TIPO_BASE[e.tipo] ?? e.tipo}{e.numero ? ` ${e.numero}` : ''}{e.orgao ? ` (${e.orgao})` : ''}{e.dispositivo ? ` · ${e.dispositivo}` : ''}<br /><a href={e.linkOficial} target="_blank" rel="noreferrer noopener">Fonte oficial<span className="sr-only"> (abre em nova aba)</span></a></span>
               {e.verificadaEm ? <Etiqueta cor="sucesso">Verificada por {e.verificadaPor} em {dataHoraSP(e.verificadaEm)}</Etiqueta> : <Etiqueta cor="aviso">Não verificada (não vale como base)</Etiqueta>}
               {aprovar && !e.verificadaEm ? <Botao variante="secundario" disabled={enviando} onClick={() => void enviar(async () => { await chamar('POST', `/empresas/${empresaId}/juridico/base/${e.id}/verificar`); lista.recarregar() })}>Marcar como verificada</Botao> : null}
               {editar ? <Botao variante="texto" disabled={enviando} onClick={() => void enviar(async () => { await chamar('DELETE', `/empresas/${empresaId}/juridico/base/${e.id}`); lista.recarregar() })}>Remover</Botao> : null}

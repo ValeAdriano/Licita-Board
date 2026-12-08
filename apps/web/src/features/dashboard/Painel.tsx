@@ -35,7 +35,7 @@ export function Painel({ empresaId }: { empresaId: string }) {
   if (!pode('agenda', 'visualizar')) return null
   if (ind.erro) return <Aviso texto={ind.erro} />
   const d = ind.dados
-  if (!d) return <p className="text-sm text-tertiary">Carregando o painel…</p>
+  if (!d) return <p role="status" className="text-sm text-tertiary">Carregando o painel…</p>
   const n = (v: number | null) => (v === null ? null : String(v))
   const cartoes: { titulo: string; valor: string | null; to: string; alerta?: boolean }[] = [
     { titulo: 'Novas oportunidades', valor: n(d.oportunidadesNovas), to: '/oportunidades' },

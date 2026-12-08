@@ -19,7 +19,7 @@ export default function Analise() {
   const pedir = useEnvio()
   if (!empresaId || !id) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
   if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Análise não encontrada ou sem permissão.</p>
-  if (!det.dados) return <p className="text-sm text-tertiary">Carregando…</p>
+  if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   const d = det.dados
   const podeEditar = pode('analises', 'editar')
   const analisados = new Set(d.analises.map((a) => a.produtoId))

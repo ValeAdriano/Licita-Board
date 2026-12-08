@@ -35,7 +35,7 @@ export function Documentos({ empresaId, pode }: { empresaId: string; pode: (acao
       {lista.dados?.length === 0 ? <p className="px-4 py-10 text-center text-sm text-tertiary">Nenhum documento cadastrado.</p> : null}
       <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
         {lista.dados?.map((d) => (
-          <button key={d.id} type="button" className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setAberto(d.id)}>
+          <button key={d.id} type="button" className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2" onClick={() => setAberto(d.id)}>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
               <strong><bdi>{d.descricao}</bdi></strong>
               <span className="text-sm text-tertiary [overflow-wrap:anywhere]">{PASTAS[nomeTipo(d.tipoId)?.pasta ?? ''] ?? ''} · {nomeTipo(d.tipoId)?.nome} · validade {dataBr(d.validade)}</span>
@@ -118,7 +118,7 @@ function Detalhe({ empresaId, doc, tipo, pode, aoVoltar }: { empresaId: string; 
       <Botao variante="texto" onClick={aoVoltar}>← Voltar</Botao>
       <Secao titulo={doc.descricao}>
         <p>{tipo?.nome} · {STATUS[doc.status] ?? doc.status} · validade {dataBr(doc.validade)}</p>
-        {tipo?.emissorUrl ? <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Emitir uma nova via: <a href={tipo.emissorUrl} target="_blank" rel="noreferrer noopener">site do emissor</a></p> : null}
+        {tipo?.emissorUrl ? <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Emitir uma nova via: <a href={tipo.emissorUrl} target="_blank" rel="noreferrer noopener">site do emissor<span className="sr-only"> (abre em nova aba)</span></a></p> : null}
         {pode('arquivar') ? <Botao variante="perigo" onClick={() => void chamar('POST', `/empresas/${empresaId}/documentos/${doc.id}/arquivar`).then(aoVoltar)}>Arquivar documento</Botao> : null}
       </Secao>
       <Secao titulo="Atualizar documento">

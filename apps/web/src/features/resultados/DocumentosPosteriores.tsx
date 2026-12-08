@@ -426,7 +426,7 @@ export function DocumentosPosteriores({
                     rel="noopener noreferrer"
                     className="text-xs font-medium text-brand-secondary underline"
                   >
-                    Abrir link público
+                    Abrir link público<span className="sr-only"> (abre em nova aba)</span>
                   </a>
                 ) : null}
                 {item.refRota ? (

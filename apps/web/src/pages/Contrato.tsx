@@ -9,6 +9,8 @@ import { dia, ETAPAS, TIPO_EVENTO_CONTRATO, type Detalhe } from '../features/con
 import { ehDecimal, paraDecimal, reais, semZeros } from '../features/precos/formato'
 import { Abas, Aviso, Botao, CabecalhoPagina, Campo, Cartao, Etiqueta, Legenda, Pagina, Selecao, Vazio } from '../ui'
 
+const STATUS: Record<string, string> = { ativo: 'Ativo', encerrado: 'Encerrado', rescindido: 'Rescindido' }
+const RECEBIMENTO: Record<string, string> = { provisorio: 'provisório', definitivo: 'definitivo' }
 type Aba = 'itens' | 'empenhos' | 'financeiro' | 'historico' | 'anexos'
 
 export default function ContratoPagina() {
@@ -20,7 +22,7 @@ export default function ContratoPagina() {
   const { enviando, erro, enviar } = useEnvio()
   if (!empresaId || !id) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
   if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Contrato não encontrado ou sem permissão.</p>
-  if (!det.dados) return <p className="text-sm text-tertiary">Carregando…</p>
+  if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   const d = det.dados
   const c = d.contrato
   const base = `/empresas/${empresaId}`
@@ -30,7 +32,7 @@ export default function ContratoPagina() {
   return (
     <Pagina larga>
       <Link to="/contratos">← Contratos</Link>
-      <CabecalhoPagina titulo={`${c.tipo === 'ata' ? 'Ata' : 'Contrato'} ${c.numero}`} subtitulo={`${c.orgao} · vigência ${dia(c.vigenciaInicio)} a ${dia(c.vigenciaFim)} · ${reais(c.valorTotal)}`} acoes={<><Etiqueta cor={c.status === 'ativo' ? 'sucesso' : 'cinza'}>{c.status}</Etiqueta>{editar ? <Botao variante="secundario" carregando={enviando} onClick={() => void enviar(async () => { await chamar('POST', `${base}/contratos/${id}/encerrar`, { status: 'encerrado' }); det.recarregar() })}>Encerrar contrato</Botao> : null}</>} />
+      <CabecalhoPagina titulo={`${c.tipo === 'ata' ? 'Ata' : 'Contrato'} ${c.numero}`} subtitulo={`${c.orgao} · vigência ${dia(c.vigenciaInicio)} a ${dia(c.vigenciaFim)} · ${reais(c.valorTotal)}`} acoes={<><Etiqueta cor={c.status === 'ativo' ? 'sucesso' : 'cinza'}>{STATUS[c.status] ?? c.status}</Etiqueta>{editar ? <Botao variante="secundario" carregando={enviando} onClick={() => void enviar(async () => { await chamar('POST', `${base}/contratos/${id}/encerrar`, { status: 'encerrado' }); det.recarregar() })}>Encerrar contrato</Botao> : null}</>} />
       <Aviso texto={erro} />
       {d.alertas.map((a) => <Aviso key={a.mensagem} tipo={a.nivel === 'vencido' ? 'erro' : 'atencao'} texto={a.mensagem} />)}
       <Legenda>Objeto: <bdi>{c.objeto}</bdi>{c.gestorOrgao ? ` · gestor ${c.gestorOrgao}` : ''}{c.fiscalOrgao ? ` · fiscal ${c.fiscalOrgao}` : ''}{c.garantiaValor ? ` · garantia ${reais(c.garantiaValor)}${c.garantiaAte ? ` até ${dia(c.garantiaAte)}` : ''}` : ''}</Legenda>
@@ -83,7 +85,7 @@ function Empenhos({ empresaId, id, d, editar, recarregar }: P) {
                   <Botao variante="secundario" carregando={enviando} disabled={!ehDecimal(v.q) || !v.data} onClick={() => void enviar(async () => { await chamar('POST', `/empresas/${empresaId}/empenho-itens/${i.id}/entregas`, { quantidade: paraDecimal(v.q), data: v.data, recebimento: v.rec }); setEnt({ ...ent, [i.id]: { q: '', data: '', rec: 'provisorio' } }); recarregar() })}>Registrar entrega</Botao></> : null}</div>
             )
           })}
-          {e.entregas.length ? <Legenda>Entregas: {e.entregas.map((x) => `${semZeros(x.quantidade)} em ${dia(x.data)} (${x.recebimento})`).join(' · ')}</Legenda> : null}
+          {e.entregas.length ? <Legenda>Entregas: {e.entregas.map((x) => `${semZeros(x.quantidade)} em ${dia(x.data)} (${RECEBIMENTO[x.recebimento] ?? x.recebimento})`).join(' · ')}</Legenda> : null}
           {editar ? <div className="flex flex-wrap items-end gap-3"><div className="w-full min-w-0 sm:min-w-64"><Selecao rotulo="Etapa do fornecimento" value={e.etapa} onChange={(v) => void enviar(async () => { await chamar('POST', `/empresas/${empresaId}/empenhos/${e.id}/etapa`, { etapa: v }); recarregar() })} opcoes={Object.entries(ETAPAS).map(([valor, rotulo]) => ({ valor, rotulo }))} /></div></div> : null}
           <Legenda>Histórico: {e.etapas.map((x) => ETAPAS[x.etapa] ?? x.etapa).join(' → ')}</Legenda>
         </Cartao>

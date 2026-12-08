@@ -44,7 +44,7 @@ export default function Recuperar() {
           </Botao>
         </form>
       )}
-      <Link to="/entrar" className="text-sm text-tertiary [overflow-wrap:anywhere] text-center">
+      <Link to="/entrar" className="text-sm text-tertiary underline [overflow-wrap:anywhere] text-center">
         Voltar para entrar
       </Link>
     </TelaAcesso>

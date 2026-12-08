@@ -24,9 +24,9 @@ export default function Acompanhamento() {
   const det = useGet<Detalhe>(empresaId && id ? `/empresas/${empresaId}/acompanhamentos/${id}` : null)
   const resp = useGet<{ id: string; nome: string }[]>(empresaId ? `/empresas/${empresaId}/agenda/responsaveis` : null)
   const [recalculando, setRecalculando] = useState(false)
-  if (!empresaId || !id) return null
+  if (!empresaId || !id) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
   if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Acompanhamento não encontrado ou sem permissão.</p>
-  if (!det.dados) return <p className="text-sm text-tertiary">Carregando…</p>
+  if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   const d = det.dados
   const responsaveis = resp.dados ?? []
   const podeEditar = pode('agenda', 'editar')
@@ -48,7 +48,7 @@ export default function Acompanhamento() {
             {d.propostaEnviadaEm ? <Etiqueta cor="sucesso">Proposta enviada em {dataHoraSP(d.propostaEnviadaEm)}</Etiqueta> : null}
             {pode('propostas', 'visualizar') ? <Link to={`/agenda/acompanhamentos/${d.id}/proposta`}>Propostas</Link> : null}
             <Link to={`/editais/${d.editalId}`}>Edital e arquivos</Link>
-            {d.linkOrigem ? <a href={d.linkOrigem} target="_blank" rel="noreferrer noopener">Registro oficial</a> : null}
+            {d.linkOrigem ? <a href={d.linkOrigem} target="_blank" rel="noreferrer noopener">Registro oficial<span className="sr-only"> (abre em nova aba)</span></a> : null}
           </>
         }
       />

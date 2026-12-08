@@ -115,7 +115,7 @@ function Cartao({ o, empresaId, podeTriar, aoMudar }: { o: Op; empresaId: string
       ) : null}
       <div className="flex gap-4 flex-row items-center flex-wrap">
         <Link to={`/editais/${o.editalId}`}>Abrir edital</Link>
-        {o.linkOrigem ? <a href={o.linkOrigem} target="_blank" rel="noreferrer noopener">Fonte oficial</a> : null}
+        {o.linkOrigem ? <a href={o.linkOrigem} target="_blank" rel="noreferrer noopener">Fonte oficial<span className="sr-only"> (abre em nova aba)</span></a> : null}
       </div>
       {podeTriar && !descartando ? (
         <div className="flex gap-4 flex-row items-center flex-wrap">

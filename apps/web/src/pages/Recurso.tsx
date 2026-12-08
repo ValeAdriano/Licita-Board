@@ -22,7 +22,7 @@ export default function RecursoPagina() {
   const [nova, setNova] = useState({ resumo: '', citacao: '' })
   if (!empresaId || !id) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
   if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Recurso não encontrado ou sem permissão.</p>
-  if (!det.dados) return <p className="text-sm text-tertiary">Carregando…</p>
+  if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   const r = det.dados
   const editar = pode('juridico', 'elaborar_peca')
   const base = `/empresas/${empresaId}/juridico`

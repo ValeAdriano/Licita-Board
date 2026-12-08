@@ -49,11 +49,11 @@ export default function Entrar() {
           Entrar
         </Botao>
       </form>
-      <Link to="/recuperar" className="text-sm text-tertiary [overflow-wrap:anywhere] text-center">
+      <Link to="/recuperar" className="text-sm text-tertiary underline [overflow-wrap:anywhere] text-center">
         Esqueci minha senha
       </Link>
       {CADASTRO_ABERTO ? (
-        <Link to="/cadastrar" className="text-center text-sm font-semibold text-brand-secondary">
+        <Link to="/cadastrar" className="text-center text-sm font-semibold text-brand-secondary underline">
           Criar conta
         </Link>
       ) : null}

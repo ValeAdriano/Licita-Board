@@ -35,7 +35,7 @@ export function Produtos({ empresaId, pode }: { empresaId: string; pode: (acao: 
       {lista.dados?.length === 0 ? <p className="px-4 py-10 text-center text-sm text-tertiary">Nenhum produto cadastrado.</p> : null}
       <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
         {lista.dados?.map((p) => (
-          <button key={p.id} type="button" className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left" onClick={() => setAberto(p.id)}>
+          <button key={p.id} type="button" className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2" onClick={() => setAberto(p.id)}>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
               <strong><bdi>{p.codigoInterno}</bdi> · <bdi>{p.descricao}</bdi></strong>
               <span className="text-sm text-tertiary [overflow-wrap:anywhere]">{[p.marca, p.modelo].filter(Boolean).join(' ')} · {categorias.dados?.find((c) => c.id === p.categoriaId)?.nome}</span>

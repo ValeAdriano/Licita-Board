@@ -44,7 +44,7 @@ function Atalhos() {
   if (itens.length === 0) return null
   return (
     <nav aria-label="Atalhos" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-      {itens.map((i) => <Link key={i.to} to={i.to} className="shrink-0 rounded-lg bg-secondary px-3 py-2 text-sm font-semibold whitespace-nowrap text-secondary no-underline ring-1 ring-secondary hover:bg-secondary_hover">{i.rotulo}</Link>)}
+      {itens.map((i) => <Link key={i.to} to={i.to} className="shrink-0 rounded-lg bg-secondary px-3 py-2 text-sm font-semibold whitespace-nowrap text-secondary no-underline ring-1 ring-secondary hover:bg-secondary_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring">{i.rotulo}</Link>)}
     </nav>
   )
 }

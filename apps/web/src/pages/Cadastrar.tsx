@@ -53,8 +53,8 @@ export default function Cadastrar() {
           Criar conta
         </Botao>
       </form>
-      <p className="text-center text-sm text-tertiary">No primeiro acesso você cadastra o autenticador (MFA) para proteger a conta.</p>
-      <Link to="/entrar" className="text-center text-sm text-tertiary">
+      <p className="text-center text-sm text-tertiary underline">No primeiro acesso você cadastra o autenticador (MFA) para proteger a conta.</p>
+      <Link to="/entrar" className="text-center text-sm text-tertiary underline">
         Já tenho conta
       </Link>
     </TelaAcesso>

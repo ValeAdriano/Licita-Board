@@ -12,7 +12,7 @@ export default function Preco() {
   const det = useGet<DadosPreco>(empresaId && id ? `/empresas/${empresaId}/participacoes/${id}/preco` : null)
   if (!empresaId || !id) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
   if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Preço não encontrado ou sem permissão para ver custos e margens.</p>
-  if (!det.dados) return <p className="text-sm text-tertiary">Carregando…</p>
+  if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   const d = det.dados
   return (
     <Pagina larga>

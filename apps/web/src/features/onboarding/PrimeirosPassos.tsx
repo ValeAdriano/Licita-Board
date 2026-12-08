@@ -42,8 +42,8 @@ function Lista({ base, pode }: { base: string; pode: (modulo: string, acao: stri
             {p.feito ? (
               <span className="text-sm text-tertiary line-through">{p.rotulo}<span className="sr-only"> (concluído)</span></span>
             ) : (
-              <Link to={`/cadastros?aba=${p.aba}`} className="flex flex-col gap-0.5 no-underline">
-                <span className="text-sm font-semibold text-primary">{p.rotulo} →</span>
+              <Link to={`/cadastros?aba=${p.aba}`} className="flex flex-col gap-0.5 rounded-md no-underline outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
+                <span className="text-sm font-semibold text-primary">{p.rotulo} <span aria-hidden="true">→</span></span>
                 <span className="text-sm text-tertiary">{p.dica}</span>
               </Link>
             )}

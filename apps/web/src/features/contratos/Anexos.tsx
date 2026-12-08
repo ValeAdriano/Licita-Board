@@ -69,7 +69,7 @@ export function Anexos({ empresaId, id, d, editar }: { empresaId: string; id: st
             {a.status ? <Etiqueta cor={COR_DOC[a.status] ?? 'cinza'}>{a.status.replace('_', ' ')}</Etiqueta> : null}
             {a.validade ? <Legenda>validade {dia(a.validade)}</Legenda> : null}
             <Legenda>{a.empenhoNumero ? `Empenho ${a.empenhoNumero}${a.etapa ? ` · ${ETAPAS[a.etapa] ?? a.etapa}` : ''}` : 'Contrato inteiro'}{a.nota ? ` · ${a.nota}` : ''}</Legenda>
-            {a.linkPublico ? <a href={a.linkPublico} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-brand-secondary underline">Abrir link</a> : null}
+            {a.linkPublico ? <a href={a.linkPublico} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-brand-secondary underline">Abrir link<span className="sr-only"> (abre em nova aba)</span></a> : null}
             {editar && !a.doAcompanhamento ? <Botao variante="texto" carregando={enviando} onClick={() => void enviar(async () => { await chamar('DELETE', `${base}/anexos/${a.id}`); anexos.recarregar() })}>Remover vínculo</Botao> : null}
           </div>
         ))}

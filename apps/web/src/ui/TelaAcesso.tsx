@@ -6,7 +6,7 @@ export function TelaAcesso({ titulo, children }: { titulo: string; children: Rea
     <main className="grid min-h-dvh place-items-center bg-secondary px-4 py-10">
       <div className="flex w-full max-w-sm animate-in flex-col gap-8 duration-300 fade-in slide-in-from-bottom-2">
         <div className="flex flex-col items-center gap-1 text-center">
-          <div className="flex size-12 items-center justify-center rounded-xl bg-brand-solid text-lg font-semibold text-white shadow-xs">VV</div>
+          <div className="flex size-12 items-center justify-center rounded-xl bg-brand-solid text-lg font-semibold text-white shadow-xs" aria-hidden="true">VV</div>
           <p className="mt-3 text-lg font-semibold text-primary">VV Licitações</p>
           <p className="text-sm text-tertiary">Gestão de licitações públicas</p>
         </div>

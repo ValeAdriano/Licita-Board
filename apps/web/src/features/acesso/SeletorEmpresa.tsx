@@ -29,7 +29,7 @@ export function SeletorEmpresa() {
               key={v.empresaId}
               type="button"
               role="listitem"
-              className={`flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg px-4 py-3 text-left hover:bg-primary_hover ${v.empresaId === empresa?.empresaId ? 'bg-brand-primary' : ''}`}
+              className={`outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2 flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg px-4 py-3 text-left hover:bg-primary_hover ${v.empresaId === empresa?.empresaId ? 'bg-brand-primary' : ''}`}
               aria-current={v.empresaId === empresa?.empresaId}
               onClick={() => {
                 escolherEmpresa(v.empresaId)

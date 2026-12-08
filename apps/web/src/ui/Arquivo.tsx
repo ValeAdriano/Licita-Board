@@ -9,7 +9,7 @@ export function Arquivo({ rotulo, aceita, arquivo, aoEscolher }: { rotulo: strin
       <span className="text-sm font-medium text-secondary">{rotulo}</span>
       <div className="flex flex-wrap items-center gap-3">
         <FileTrigger acceptedFileTypes={aceita} onSelect={(lista) => aoEscolher(lista?.[0] ?? null)}>
-          <Botao variante="secundario">Escolher arquivo</Botao>
+          <Botao variante="secundario" aria-label={`Escolher arquivo: ${rotulo}`}>Escolher arquivo</Botao>
         </FileTrigger>
         <Legenda>{arquivo ? arquivo.name : 'Nenhum arquivo escolhido'}</Legenda>
       </div>

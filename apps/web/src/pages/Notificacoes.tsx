@@ -19,8 +19,7 @@ export default function Notificacoes() {
             <button
               key={n.id}
               type="button"
-              className={n.lidaEm ? 'flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left' : 'flex min-h-14 w-full items-center gap-3 bg-brand-primary px-4 py-3 text-left'}
-              aria-label={`${n.lidaEm ? '' : 'Não lida: '}${n.titulo}`}
+              className={n.lidaEm ? 'flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2' : 'flex min-h-14 w-full items-center gap-3 bg-brand-primary px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2'}
               // Um clique: marca como lida e já abre o item (na empresa certa), em vez de só mudar a cor.
               onClick={() => {
                 if (!n.lidaEm) void marcarLida(n.id).catch(() => undefined)
@@ -31,6 +30,7 @@ export default function Notificacoes() {
               }}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
+                {n.lidaEm ? null : <span className="sr-only">Não lida:</span>}
                 {nomeEmpresa(n.empresaId) ? <span className="text-sm font-semibold text-brand-secondary [overflow-wrap:anywhere]">{nomeEmpresa(n.empresaId)}</span> : null}
                 <strong>{n.titulo}</strong>
                 {n.corpo ? <span>{n.corpo}</span> : null}

@@ -63,9 +63,9 @@ export function Calendario({ empresaId, filtro }: { empresaId: string; filtro: s
                   const fora = mesDe(dia) !== mesDe(cursor)
                   return (
                     <button
-                      key={dia} type="button" role="gridcell" aria-label={`${tituloDoDia(dia)}${evs.length ? `, ${evs.length} prazos` : ''}`} aria-selected={dia === selecionado}
+                      key={dia} type="button" role="gridcell" aria-label={`${tituloDoDia(dia)}${evs.length ? `, ${evs.length} ${evs.length === 1 ? 'prazo' : 'prazos'}` : ''}`} aria-selected={dia === selecionado}
                       onClick={() => setSelecionado(dia)}
-                      className={`flex min-h-16 cursor-pointer flex-col gap-1 border-r border-secondary p-1.5 text-left last:border-r-0 hover:bg-primary_hover sm:min-h-28 ${fora ? 'bg-secondary/50 text-quaternary' : ''} ${dia === selecionado ? 'bg-brand-primary' : ''}`}
+                      className={`outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2 flex min-h-16 cursor-pointer flex-col gap-1 border-r border-secondary p-1.5 text-left last:border-r-0 hover:bg-primary_hover sm:min-h-28 ${fora ? 'bg-secondary/50 text-quaternary' : ''} ${dia === selecionado ? 'bg-brand-primary' : ''}`}
                     >
                       <span className={`flex size-6 items-center justify-center rounded-full text-xs font-semibold ${dia === hoje ? 'bg-brand-solid text-white' : 'text-secondary'}`}>{Number(dia.slice(8))}</span>
                       <span className="hidden flex-col gap-0.5 sm:flex">

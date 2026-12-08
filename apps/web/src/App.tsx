@@ -44,7 +44,7 @@ export function Rotas() {
 
   if (fase === 'carregando') {
     return (
-      <div className="tela-acesso" role="status" aria-label="Carregando">
+      <div className="grid min-h-dvh place-items-center bg-secondary px-4" role="status" aria-label="Carregando">
         <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p>
       </div>
     )

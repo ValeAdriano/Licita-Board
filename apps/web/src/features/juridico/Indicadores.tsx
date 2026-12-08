@@ -26,6 +26,7 @@ export function Indicadores({ empresaId }: { empresaId: string }) {
         {pode('juridico', 'exportar') ? <Botao variante="secundario" onClick={() => window.location.assign(`/api/empresas/${empresaId}/juridico/indicadores.xlsx${ano ? `?ano=${ano}` : ''}`)}>Exportar (Excel)</Botao> : null}
         <Botao variante="texto" onClick={() => window.print()}>Salvar em PDF (imprimir)</Botao>
       </div>
+      {d.carregando && !i ? <p role="status" className="text-sm text-tertiary">Carregando…</p> : null}
       {i ? <>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {([['Peças sugeridas', i.sugeridas], ['Peças elaboradas', i.elaboradas], ['Peças protocoladas', i.protocoladas], ['Respondidas', i.respondidas], ['Deferidas (total ou parcial)', i.deferidas], ['Indeferidas', i.indeferidas], ['Prazos cumpridos', i.prazosCumpridos], ['Prazos perdidos', i.prazosPerdidos]] as [string, number][]).map(([r, v]) => (

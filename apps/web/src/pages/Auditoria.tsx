@@ -32,7 +32,7 @@ function AuditoriaDaEmpresa({ empresa }: { empresa: Vinculo }) {
       {tabelas.length > 1 ? (
         <Selecao rotulo="Filtrar por tipo" value={tabela} onChange={setTabela} vazio="Todos" opcoes={tabelas.map((t) => ({ valor: t, rotulo: rotuloTabela(t) }))} />
       ) : null}
-      {registros.carregando ? <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p> : null}
+      {registros.carregando ? <p role="status" className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p> : null}
       {registros.dados && lista.length === 0 ? <p className="px-4 py-10 text-center text-sm text-tertiary">Nada registrado ainda.</p> : null}
       {lista.length ? <>
       <div className="hidden md:block overflow-hidden rounded-xl shadow-xs ring-1 ring-secondary">

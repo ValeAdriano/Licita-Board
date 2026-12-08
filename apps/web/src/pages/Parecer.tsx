@@ -30,7 +30,7 @@ export default function ParecerPagina() {
   const [rec, setRec] = useState({ recomendacao: 'recorrer', justificativa: '' })
   if (!empresaId || !participacao) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
   if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Item não encontrado ou sem permissão.</p>
-  if (!det.dados) return <p className="text-sm text-tertiary">Carregando…</p>
+  if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   const { resultado: r, parecer: p, achados } = det.dados
   const base = `/empresas/${empresaId}/juridico/pareceres`
   const editar = pode('juridico', 'elaborar_peca')

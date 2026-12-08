@@ -68,7 +68,7 @@ function EquipeDaEmpresa({ empresa }: { empresa: Vinculo }) {
               <Botao onClick={() => setConvidando(true)}>Convidar usuário</Botao>
             </div>
           ) : null}
-          {usuarios.carregando ? <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p> : null}
+          {usuarios.carregando ? <p role="status" className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p> : null}
           {usuarios.dados?.length ? <>
           <div className="hidden md:block overflow-hidden rounded-xl shadow-xs ring-1 ring-secondary">
             <Table aria-label="Equipe" size="sm">
@@ -78,7 +78,7 @@ function EquipeDaEmpresa({ empresa }: { empresa: Vinculo }) {
           </div>
           <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary md:hidden">
             {usuarios.dados.map((m) => (
-              <button key={m.vinculoId} type="button" className="flex min-h-14 w-full flex-wrap items-center gap-3 px-4 py-3 text-left" onClick={() => setEditando(m.vinculoId)}>
+              <button key={m.vinculoId} type="button" className="flex min-h-14 w-full flex-wrap items-center gap-3 px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2" onClick={() => setEditando(m.vinculoId)}>
                 <span className="flex min-w-40 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
                   <strong>{m.nome || m.email}</strong>
                   <span className="text-sm text-tertiary [overflow-wrap:anywhere]">{m.email}</span>

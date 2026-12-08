@@ -75,6 +75,9 @@ function Conteudo({ aoNavegar }: { aoNavegar?: () => void }) {
 function Esqueleto() {
   return (
     <div className={`min-h-dvh bg-primary ${AMBIENTE === 'prod' ? '' : 'pt-6 [--faixa:--spacing(6)]'}`}>
+      <a href="#conteudo" className="sr-only focus:not-sr-only focus:fixed focus:top-8 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary focus:shadow-lg focus:ring-2 focus:ring-focus-ring">
+        Ir para o conteúdo
+      </a>
       <FaixaAmbiente ambiente={AMBIENTE} />
       <MobileNavigationHeader>
         <Conteudo />
@@ -82,7 +85,7 @@ function Esqueleto() {
       <aside className="fixed top-(--faixa,0px) bottom-0 left-0 hidden w-72 border-r border-secondary lg:block">
         <Conteudo />
       </aside>
-      <main className="px-4 py-8 lg:pl-72">
+      <main id="conteudo" tabIndex={-1} className="px-4 py-8 outline-hidden lg:pl-72">
         <div className="lg:px-8">
           <BuscaRapida />
           <Outlet />
