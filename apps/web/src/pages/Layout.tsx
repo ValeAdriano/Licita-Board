@@ -1,4 +1,4 @@
-import { Bell01, Building07, File05, FileCheck02, CalendarDate, ClipboardCheck, FileSearch01, Home01, LogOut01, SearchLg, User01, Users01 } from '@untitledui/icons'
+import { Bell01, Building07, File05, FileCheck02, CalendarDate, ClipboardCheck, CheckVerified01, FileSearch01, Home01, LogOut01, SearchLg, User01, Users01 } from '@untitledui/icons'
 import type { ReactNode } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { NavList } from '@/components/application/app-navigation/base-components/nav-list'
@@ -37,6 +37,7 @@ function Conteudo({ aoNavegar }: { aoNavegar?: () => void }) {
     { divider: true },
     ...(pode('empresas', 'visualizar') ? [{ label: 'Cadastros', href: '/cadastros', icon: ClipboardCheck, badge: selo('cadastros') }] : []),
     ...(pode('usuarios', 'visualizar') ? [{ label: 'Equipe', href: '/equipe', icon: Users01 }] : []),
+    ...(pode('relatorios', 'visualizar') ? [{ label: 'Qualidade', href: '/qualidade', icon: CheckVerified01, badge: selo('relatorios') }] : []),
     ...(pode('auditoria', 'visualizar') ? [{ label: 'Auditoria', href: '/auditoria', icon: FileSearch01 }] : []),
     ...(usuario?.superadmin ? [{ label: 'Plataforma', href: '/plataforma', icon: Building07 }] : []),
     { label: 'Conta', href: '/conta', icon: User01 },

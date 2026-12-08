@@ -88,4 +88,11 @@ describe('cobertura de rotas', () => {
   it('registra a exportação Excel da agenda como rota protegida', () => {
     expect(rotasRegistradas()).toContain('GET /empresas/:empresa/agenda/eventos.xlsx');
   });
+
+  it('registra as rotas da auditoria de qualidade', () => {
+    expect(rotasRegistradas()).toEqual(expect.arrayContaining([
+      'GET /empresas/:empresa/qualidade/achados', 'POST /empresas/:empresa/qualidade/achados/:id/resolver',
+      'GET /plataforma/qualidade', 'POST /plataforma/qualidade/achados/:id/resolver',
+    ]));
+  });
 });

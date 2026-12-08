@@ -115,6 +115,10 @@ export class TarefasController {
           out.push({ id: `proposta:${r.acomp}:${String(r.versao)}`, modulo: 'agenda', nivel: 'info', titulo: `Proposta v${String(r.versao)} · ${r.orgao}`, detalhe: r.status === 'rascunho' ? 'Rascunho' : r.status === 'conferencia' ? 'Aguardando conferência' : 'Aprovada: gerando documento', quando: null, link: `/agenda/acompanhamentos/${r.acomp}/proposta` });
         }
       }
+      if (await pode('relatorios')) {
+        const q = (await sql<{ n: number }>`select count(*)::int as n from ops.qualidade_achados where empresa_id = ${e}::uuid and resolvido_em is null and gravidade = 'alta'`.execute(tx)).rows[0]?.n ?? 0;
+        if (q > 0) out.push({ id: 'qualidade', modulo: 'relatorios', nivel: 'atencao', titulo: `Qualidade dos dados: ${String(q)} achado(s) de gravidade alta`, detalhe: 'Dados que podem estar incorretos ou incompletos', quando: null, link: '/qualidade' });
+      }
       out.sort((a, b) => ORDEM[a.nivel] - ORDEM[b.nivel] || (a.quando ?? '9').localeCompare(b.quando ?? '9'));
       const contagens: Record<string, number> = {};
       for (const t of out) if (t.nivel !== 'info') contagens[t.modulo] = (contagens[t.modulo] ?? 0) + 1;

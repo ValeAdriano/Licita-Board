@@ -14,6 +14,7 @@ import ParecerPagina from './pages/Parecer'
 import Preco from './pages/Preco'
 import Proposta from './pages/Proposta'
 import Auditoria from './pages/Auditoria'
+import Qualidade from './pages/Qualidade'
 import Cadastrar from './pages/Cadastrar'
 import Cadastros from './pages/Cadastros'
 import PaginaEdital from './pages/Edital'
@@ -83,6 +84,7 @@ export function Rotas() {
             <Route path="oportunidades" element={<PaginaOportunidades />} />
             <Route path="editais/:id" element={<PaginaEdital />} />
             <Route path="equipe" element={<Equipe />} />
+            <Route path="qualidade" element={<Qualidade />} />
             <Route path="auditoria" element={<Auditoria />} />
             <Route path="plataforma" element={<Plataforma />} />
             <Route path="conta" element={<Conta />} />
