@@ -52,7 +52,7 @@ export function Recursos({ empresaId }: { empresaId: string }) {
         {(lista.dados ?? []).map((r) => {
           const [rotulo, cor] = LEITURA[r.leituraStatus] ?? [r.leituraStatus, 'cinza' as const]
           return (
-            <Link key={r.id} to={`/juridico/recursos/${r.id}`} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover">
+            <Link key={r.id} to={`/juridico/recursos/${r.id}`} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
               <span className="flex flex-wrap items-center gap-2"><strong className="text-md text-primary [overflow-wrap:anywhere]"><bdi>{r.recorrente}</bdi></strong><Etiqueta cor={cor}>{rotulo}</Etiqueta>{r.riscos ? <Etiqueta cor="erro">{r.riscos} ponto(s) de risco</Etiqueta> : null}</span>
               <Legenda>Divulgado em {dataHoraSP(r.publicadoEm)} · {r.alegacoes} alegação(ões)</Legenda>
             </Link>

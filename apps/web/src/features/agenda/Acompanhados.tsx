@@ -12,7 +12,7 @@ export function Acompanhados({ empresaId }: { empresaId: string }) {
       {lista.carregando ? <p className="text-sm text-tertiary">Carregando…</p> : null}
       {lista.dados?.length === 0 ? <Vazio>Nenhum edital acompanhado ainda. Em Oportunidades, use “Acompanhar”.</Vazio> : null}
       {lista.dados?.map((a) => (
-        <Link key={a.id} to={`/agenda/acompanhamentos/${a.id}`} className="flex flex-col gap-2 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover">
+        <Link key={a.id} to={`/agenda/acompanhamentos/${a.id}`} className="flex flex-col gap-2 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
           <span className="flex flex-wrap items-center gap-2">
             <strong className="text-md text-primary [overflow-wrap:anywhere]"><bdi>{a.orgao}</bdi></strong>
             <Etiqueta cor="cinza">{STATUS_ACOMP[a.status] ?? a.status}</Etiqueta>

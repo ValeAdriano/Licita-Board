@@ -16,7 +16,7 @@ export function Pareceres({ empresaId }: { empresaId: string }) {
       {(lista.dados ?? []).length === 0 && !lista.carregando ? <Vazio>Nenhum item com possibilidade de recurso. Registre o resultado do item na tela do acompanhamento.</Vazio> : null}
       <div className="flex flex-col gap-2">
         {(lista.dados ?? []).map((l) => (
-          <Link key={l.participacaoId} to={`/juridico/pareceres/${l.participacaoId}`} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover">
+          <Link key={l.participacaoId} to={`/juridico/pareceres/${l.participacaoId}`} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
             <span className="flex flex-wrap items-center gap-2">
               <strong className="text-md text-primary [overflow-wrap:anywhere]"><bdi>{l.orgao ?? '—'}</bdi>{l.numeroEdital ? ` · nº ${l.numeroEdital}` : ''} · item {l.numeroItem ?? '—'}</strong>
               {l.parecerId ? <Etiqueta cor="marca">Parecer aberto</Etiqueta> : <Etiqueta cor="cinza">Sem parecer</Etiqueta>}

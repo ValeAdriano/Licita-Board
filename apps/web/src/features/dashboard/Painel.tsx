@@ -20,7 +20,7 @@ interface Comercial {
 
 function Cartao({ titulo, valor, to, alerta }: { titulo: string; valor: string; to: string; alerta?: boolean }) {
   return (
-    <Link to={to} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover">
+    <Link to={to} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
       <span className="text-sm text-tertiary">{titulo}</span>
       <strong className={`text-2xl ${alerta ? 'text-error-primary' : 'text-primary'}`}>{valor}</strong>
     </Link>

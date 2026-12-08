@@ -26,7 +26,7 @@ export function CentralDeTrabalho() {
         <ul className="flex flex-col gap-2">
           {visiveis.map((t) => (
             <li key={t.id}>
-              <Link to={t.link} className="flex items-stretch gap-3 rounded-xl bg-primary p-3 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover">
+              <Link to={t.link} className="flex items-stretch gap-3 rounded-xl bg-primary p-3 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
                 <span aria-hidden="true" className={`w-1 shrink-0 rounded-full ${BARRA[t.nivel]}`} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <strong className="text-sm text-primary [overflow-wrap:anywhere]"><bdi>{t.titulo}</bdi></strong>

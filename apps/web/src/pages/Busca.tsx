@@ -57,7 +57,7 @@ export default function Busca() {
         return (
           <Cartao key={k}><h2>{rotulo} <Etiqueta cor="cinza">{lista.length}{lista.length === 20 ? '+' : ''}</Etiqueta></h2>
             {lista.map((a) => (
-              <Link key={a.id} to={a.link} className="flex flex-col gap-1 border-t border-secondary pt-2 no-underline">
+              <Link key={a.id} to={a.link} className="flex flex-col gap-1 rounded-md border-t border-secondary pt-2 no-underline outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
                 <span className="flex flex-wrap items-center gap-2"><strong className="text-primary [overflow-wrap:anywhere]"><bdi>{a.titulo}</bdi></strong>{a.situacao ? <Etiqueta cor="cinza">{a.situacao.replace(/_/g, ' ')}</Etiqueta> : null}</span>
                 {a.subtitulo ? <span className="text-sm text-secondary [overflow-wrap:anywhere]"><bdi>{a.subtitulo}</bdi></span> : null}
                 {a.data ? <Legenda>{dia(a.data)}</Legenda> : null}

@@ -32,7 +32,7 @@ export function Historico({ empresaId }: { empresaId: string }) {
       {!lista.carregando && (lista.dados ?? []).length === 0 ? <Vazio>Nenhum resultado registrado com estes filtros. Registre o resultado de cada item na tela do acompanhamento.</Vazio> : <Legenda>{lista.dados?.length} resultado(s) · {ganhas} ganho(s) (adjudicado, homologado ou contratado)</Legenda>}
       <div className="flex flex-col gap-2">
         {(lista.dados ?? []).map((l) => (
-          <Link key={l.id} to={`/agenda/acompanhamentos/${l.acompanhamentoId}`} className="flex flex-col gap-2 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover">
+          <Link key={l.id} to={`/agenda/acompanhamentos/${l.acompanhamentoId}`} className="flex flex-col gap-2 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
             <span className="flex flex-wrap items-center gap-2">
               <strong className="text-md text-primary [overflow-wrap:anywhere]"><bdi>{l.orgao ?? '—'}</bdi></strong>
               <Etiqueta cor={COR_RESULTADO[l.resultado] ?? 'cinza'}>{RESULTADO[l.resultado] ?? l.resultado}</Etiqueta>

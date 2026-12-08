@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Aviso, Botao, Cartao, Legenda, Selecao } from '../../ui'
+import { Aviso, Botao, Cartao, Legenda, Selecao, Table } from '../../ui'
 import { useAcesso } from '../acesso/contexto'
 import { useGet } from '../acesso/useGet'
 import { TIPO_PECA } from './tipos'
@@ -36,12 +36,10 @@ export function Indicadores({ empresaId }: { empresaId: string }) {
         </div>
         <Cartao><h2>Por tipo de peça</h2>
           <Legenda>Taxa de deferimento = (deferido + parcialmente deferido) ÷ peças respondidas.</Legenda>
-          <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Tipo</th><th>Elaboradas</th><th>Protocoladas</th><th>Respondidas</th><th>Deferidas</th><th>Parciais</th><th>Indeferidas</th><th>Taxa</th></tr></thead>
-            <tbody>{i.porTipo.map((t) => <tr key={t.tipo}><td>{TIPO_PECA[t.tipo] ?? t.tipo}</td><td>{t.elaboradas}</td><td>{t.protocoladas}</td><td>{t.respondidas}</td><td>{t.deferidas}</td><td>{t.parciais}</td><td>{t.indeferidas}</td><td>{pct(t.taxa)}</td></tr>)}</tbody></table></div>
+          <div className="min-w-0 overflow-x-auto rounded-xl shadow-xs ring-1 ring-secondary"><Table aria-label="Por tipo de peça" size="sm"><Table.Header><Table.Head id="tipo" isRowHeader label="Tipo" /><Table.Head id="el" label="Elaboradas" /><Table.Head id="pr" label="Protocoladas" /><Table.Head id="re" label="Respondidas" /><Table.Head id="de" label="Deferidas" /><Table.Head id="pa" label="Parciais" /><Table.Head id="in" label="Indeferidas" /><Table.Head id="tx" label="Taxa" /></Table.Header><Table.Body items={i.porTipo.map((t) => ({ ...t, id: t.tipo }))}>{(t) => <Table.Row id={t.id}><Table.Cell>{TIPO_PECA[t.tipo] ?? t.tipo}</Table.Cell><Table.Cell>{t.elaboradas}</Table.Cell><Table.Cell>{t.protocoladas}</Table.Cell><Table.Cell>{t.respondidas}</Table.Cell><Table.Cell>{t.deferidas}</Table.Cell><Table.Cell>{t.parciais}</Table.Cell><Table.Cell>{t.indeferidas}</Table.Cell><Table.Cell>{pct(t.taxa)}</Table.Cell></Table.Row>}</Table.Body></Table></div>
         </Cartao>
         <Cartao><h2>Por tese</h2>
-          {i.porTese.length === 0 ? <Legenda>Nenhuma tese usada em peça ainda.</Legenda> : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th>Tese</th><th>Tipo</th><th>Usos</th><th>Respondidas</th><th>Deferidas</th><th>Indeferidas</th><th>Taxa</th></tr></thead>
-            <tbody>{i.porTese.map((t) => <tr key={t.id}><td><bdi>{t.titulo}</bdi></td><td>{TIPO_PECA[t.tipo] ?? t.tipo}</td><td>{t.usos}</td><td>{t.respondidas}</td><td>{t.deferidas}</td><td>{t.indeferidas}</td><td>{pct(t.taxa)}</td></tr>)}</tbody></table></div>}
+          {i.porTese.length === 0 ? <Legenda>Nenhuma tese usada em peça ainda.</Legenda> : <div className="min-w-0 overflow-x-auto rounded-xl shadow-xs ring-1 ring-secondary"><Table aria-label="Por tese" size="sm"><Table.Header><Table.Head id="tese" isRowHeader label="Tese" /><Table.Head id="tipo" label="Tipo" /><Table.Head id="usos" label="Usos" /><Table.Head id="re" label="Respondidas" /><Table.Head id="de" label="Deferidas" /><Table.Head id="in" label="Indeferidas" /><Table.Head id="tx" label="Taxa" /></Table.Header><Table.Body items={i.porTese}>{(t) => <Table.Row id={t.id}><Table.Cell><bdi>{t.titulo}</bdi></Table.Cell><Table.Cell>{TIPO_PECA[t.tipo] ?? t.tipo}</Table.Cell><Table.Cell>{t.usos}</Table.Cell><Table.Cell>{t.respondidas}</Table.Cell><Table.Cell>{t.deferidas}</Table.Cell><Table.Cell>{t.indeferidas}</Table.Cell><Table.Cell>{pct(t.taxa)}</Table.Cell></Table.Row>}</Table.Body></Table></div>}
         </Cartao>
       </> : null}
     </div>

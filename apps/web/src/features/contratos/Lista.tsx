@@ -36,7 +36,7 @@ export function Lista({ empresaId }: { empresaId: string }) {
       {(lista.dados ?? []).length === 0 && !lista.carregando ? <Vazio>Nenhum contrato cadastrado ainda.</Vazio> : null}
       <div className="flex flex-col gap-2">
         {(lista.dados ?? []).map((c) => (
-          <Link key={c.id} to={`/contratos/${c.id}`} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover">
+          <Link key={c.id} to={`/contratos/${c.id}`} className="flex flex-col gap-1 rounded-xl bg-primary p-4 no-underline shadow-xs ring-1 ring-secondary hover:bg-primary_hover outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2">
             <span className="flex flex-wrap items-center gap-2"><strong className="text-md text-primary [overflow-wrap:anywhere]"><bdi>{c.orgao}</bdi></strong><Etiqueta cor="cinza">{c.tipo === 'ata' ? 'Ata' : 'Contrato'} {c.numero}</Etiqueta><Etiqueta cor={c.status === 'ativo' ? 'sucesso' : 'cinza'}>{c.status}</Etiqueta></span>
             <span className="text-sm text-secondary [overflow-wrap:anywhere]"><bdi>{c.objeto}</bdi></span>
             <Legenda>Vigência {dia(c.vigenciaInicio)} a {dia(c.vigenciaFim)} · contratado {reais(c.valorTotal)} · empenhado {reais(c.empenhado)}{c.veFinanceiro ? ` · faturado ${reais(c.faturado)} · recebido ${reais(c.recebido)}` : ''}</Legenda>

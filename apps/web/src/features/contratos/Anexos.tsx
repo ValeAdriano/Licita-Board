@@ -85,7 +85,7 @@ export function Anexos({ empresaId, id, d, editar }: { empresaId: string; id: st
         ) : null}
         {(pedidos.dados ?? []).length === 0 ? <Vazio>Nenhum pedido aberto.</Vazio> : null}
         {(pedidos.dados ?? []).map((x) => (
-          <Link key={x.id} to={`/juridico/pecas/${x.id}`} className="flex flex-wrap items-center gap-2 no-underline"><strong><bdi>{x.titulo}</bdi></strong><Etiqueta cor="cinza">{TIPO_PECA[x.tipo] ?? x.tipo}</Etiqueta><Etiqueta cor={(STATUS_PECA[x.status] ?? ['', 'cinza'])[1] as 'cinza'}>{(STATUS_PECA[x.status] ?? [x.status])[0]}</Etiqueta></Link>
+          <Link key={x.id} to={`/juridico/pecas/${x.id}`} className="flex flex-wrap items-center gap-2 rounded-md no-underline outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2"><strong><bdi>{x.titulo}</bdi></strong><Etiqueta cor="cinza">{TIPO_PECA[x.tipo] ?? x.tipo}</Etiqueta><Etiqueta cor={(STATUS_PECA[x.status] ?? ['', 'cinza'])[1] as 'cinza'}>{(STATUS_PECA[x.status] ?? [x.status])[0]}</Etiqueta></Link>
         ))}
       </Cartao>
     </div>
