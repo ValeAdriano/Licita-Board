@@ -150,6 +150,35 @@
 - **E-mail:** o relatório diário e os alertas já existem; incluir prazos jurídicos com o mesmo texto genérico.
 - Critérios: composição sem dado sensível testada (lista de proibidos: CNPJ, valores, nomes de órgão, motivo), opt-out funcionando, falha do canal externo registrada sem derrubar os outros.
 
+### 5.1 Spec curta do 13.3-a · Assinatura de calendário (Rascunho, 2026-12-08, Q-52)
+
+**Escopo:** URL `.ics` por pessoa e por empresa, assinada pelo Google/Apple/Outlook e atualizada sozinha. O download atual (`GET empresas/:empresa/agenda/calendario.ics`, com órgão e objeto) continua igual. Opt-in: nada existe até a pessoa criar a assinatura (RF-13.5).
+
+**Modelo de dados:** `priv.calendario_assinaturas` (`id` v7, `empresa_id`, `usuario_id`, `token_hash bytea unique` de 32 bytes, `criado_em`, `ultimo_uso_em` gravado no máximo 1x/hora, `revogado_em`, `revogado_por` + colunas padrão). Único parcial `(empresa_id, usuario_id) where revogado_em is null`. RLS: `select` só da própria pessoa com `agenda/visualizar`; escrita só por funções `security definer`, com `audit.registrar` (hash redigido). Token de 32 bytes base64url gerado na API, mostrado **uma vez**; o banco guarda só `core.hash_token`. Funções: `priv.criar_assinatura_calendario(empresa, token_hash, step_up)` (revoga a ativa e cria outra = rotacionar), `priv.revogar_assinatura_calendario(empresa)`, `priv.feed_calendario(token_hash)` que devolve só `evento_id, tipo, status, data_limite_legal, provisorio, acompanhamento_id, updated_at` (nada de órgão, objeto, edital, valor ou responsável).
+
+**Rota pública** `GET /api/calendario/:token.ics` (`@Publico`, sem sessão): valida formato (43 caracteres base64url), calcula o hash e chama o feed, que confere na mesma consulta assinatura ativa, usuário ativo, vínculo ativo, empresa ativa e `agenda/visualizar` (sem atalho de superadmin; `has_permission` não muda). Qualquer falha = **404 de corpo vazio, idêntico**. Rate limit 60/min por IP; por token, uma geração a cada 5 min (cache em memória com `ETag`/304). Cabeçalhos `text/calendar; charset=utf-8`, `Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`. Token **redigido** no log da API e do Caddy.
+
+**Rotas autenticadas** (`agenda/visualizar`, só a própria pessoa): `GET .../calendario/assinatura` (estado, nunca o token), `POST .../calendario/assinatura {stepUp}` (cria/rotaciona, devolve `{url}` uma vez), `DELETE .../calendario/assinatura` (revoga, um clique). **Step-up para criar e rotacionar** (o token é credencial de longa duração fora do sistema, como revelar segredo); revogar sem atrito.
+
+**Conteúdo:** janela de hoje −30 a +180 dias, até 500 eventos, todos os tipos menos `dispensado`; `SUMMARY` "Prazo · <Tipo>" (disputa: "Disputa"); `DESCRIPTION` "Abra no VV Licitações: <APP_URL>/agenda/acompanhamentos/<id>" + "Data provisória" se for o caso; `UID:<evento_id>@vv-licitacoes` (o mesmo do download); `LAST-MODIFIED`/`SEQUENCE` de `updated_at`; `VALARM -P1D` genérico; `X-WR-CALNAME:VV Licitações`. Função pura `gerarIcsAssinatura()` em `apps/api/src/agenda/ics.ts` com tipo **sem** campos sensíveis.
+
+**Multiempresa:** um token por pessoa **e por empresa** (RLS e A x B por `empresa_id`, revogação por empresa, vazamento expõe só uma empresa).
+
+**Perda de permissão:** o feed devolve 404 na consulta seguinte; trigger em `core.vinculos` e `core.usuarios` grava `revogado_em` ao desativar, e reativar não ressuscita o token.
+
+**Ameaças:** token vazado (hash, mostrado uma vez, rotação/revogação, log redigido, `no-referrer`); feed de A com token de B (token amarrado a empresa + usuário); força bruta (256 bits, 404 uniforme, rate limit); dado sensível (colunas mínimas, tipo TS restrito, teste de composição); contornar MFA (step-up na emissão; token só lê); superadmin sem vínculo (exige vínculo real).
+
+**Testes:** pgTAP A x B (B não vê/cria/revoga a de A; feed de A só traz A; revogado, vínculo inativo, usuário desativado ou sem permissão = vazio; reativar não revive). Vitest de composição (lista de proibidos: CNPJ, valores, órgão, objeto, número do edital, responsável, CPF; UID estável; dobra de linha). e2e: criar sem step-up 403; com step-up URL + 200 e cabeçalhos; rotação derruba o antigo; revogar 404; A x B; malformado 404; 61º pedido/min 429; sem permissão 404.
+
+**Critérios:** CA-1 só com step-up e URL mostrada uma vez; CA-2 prazo recalculado atualiza com o mesmo UID; CA-3 composição sem proibidos; CA-4 404 idêntico em todas as falhas; CA-5 A x B; CA-6 token fora dos logs; CA-7 revogar em um clique, imediato. Revisão: `revisor-migration`, `reviewer` + `revisor-seguranca`.
+
+**Perguntas para o Adriano (recomendação primeiro):**
+1. Eventos no feed: **(a) todos da empresa que a pessoa vê**; (b) só onde é responsável; (c) a pessoa escolhe.
+2. Link na descrição: **(a) link do acompanhamento (exige login)**; (b) sem link.
+3. Trigger de revogação em `core.vinculos`/`core.usuarios`: **(a) sim, reativar exige token novo**; (b) só checagem por requisição.
+4. Janela −30/+180 dias: **sim**.
+5. Expiração: **revogar após 90 dias sem uso**; não expirar enquanto em uso.
+
 ## 6. Blocos 13.1, 13.2 e 13.4 (esboço)
 
 - **13.1:** para cada portal, uma ficha antes do código: base de uso (termos, API pública, contrato), formato, limites de taxa, campos, cobertura esperada e plano de teste com fixture. Só depois a spec curta e o conector. Começar pelo de maior volume para a carteira da VV (pergunta 4).
