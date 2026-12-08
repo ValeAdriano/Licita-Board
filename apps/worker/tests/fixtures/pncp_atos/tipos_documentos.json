@@ -1,0 +1,330 @@
+[
+ {
+  "id": 1,
+  "nome": "Aviso de Contratação Direta",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 2,
+  "nome": "Edital",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 3,
+  "nome": "Minuta do Contrato",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 4,
+  "nome": "Termo de Referência",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 5,
+  "nome": "Anteprojeto",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 6,
+  "nome": "Projeto Básico",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 7,
+  "nome": "Estudo Técnico Preliminar",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 8,
+  "nome": "Projeto Executivo",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 9,
+  "nome": "Mapa de Riscos",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 10,
+  "nome": "Documento de Formalização da Demanda - DFD",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 11,
+  "nome": "Ata de Registro de Preços",
+  "tipoInformacao": {
+   "codigo": 2,
+   "nome": "Ata de Registro de Preço"
+  }
+ },
+ {
+  "id": 12,
+  "nome": "Contrato",
+  "tipoInformacao": {
+   "codigo": 3,
+   "nome": "Contrato/Empenho e Termo de Contrato"
+  }
+ },
+ {
+  "id": 13,
+  "nome": "Termo de Rescisão",
+  "tipoInformacao": {
+   "codigo": 3,
+   "nome": "Contrato/Empenho e Termo de Contrato"
+  }
+ },
+ {
+  "id": 14,
+  "nome": "Termo Aditivo",
+  "tipoInformacao": {
+   "codigo": 3,
+   "nome": "Contrato/Empenho e Termo de Contrato"
+  }
+ },
+ {
+  "id": 15,
+  "nome": "Termo de Apostilamento",
+  "tipoInformacao": {
+   "codigo": 3,
+   "nome": "Contrato/Empenho e Termo de Contrato"
+  }
+ },
+ {
+  "id": 16,
+  "nome": "Outros Documentos",
+  "tipoInformacao": {
+   "codigo": 4,
+   "nome": "Outros"
+  }
+ },
+ {
+  "id": 17,
+  "nome": "Nota de Empenho",
+  "tipoInformacao": {
+   "codigo": 3,
+   "nome": "Contrato/Empenho e Termo de Contrato"
+  }
+ },
+ {
+  "id": 18,
+  "nome": "Relatório Final de Contrato",
+  "tipoInformacao": {
+   "codigo": 3,
+   "nome": "Contrato/Empenho e Termo de Contrato"
+  }
+ },
+ {
+  "id": 19,
+  "nome": "Minuta de Ata de Registro de Preços",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 20,
+  "nome": "Ato que autoriza a Contratação Direta",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 21,
+  "nome": "Credenciamento",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 22,
+  "nome": "Pré-qualificação",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 23,
+  "nome": "Manifestação de Interesse",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 24,
+  "nome": "Sistema de Registro de Preços (SRP)",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 25,
+  "nome": "Registro Cadastral",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 26,
+  "nome": "Termo/Ato de Homologação",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 27,
+  "nome": "Ata de realização de sessão pública eletrônica",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 28,
+  "nome": "Ata de realização de sessão pública presencial",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 29,
+  "nome": "Documento de Formalização da Demanda (DFD)",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 30,
+  "nome": "Estudo Técnico Preliminar (ETP)",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 31,
+  "nome": "Termo de Referência (TR)",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 32,
+  "nome": "Projeto Básico (PB)",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 33,
+  "nome": "Mapa de Riscos",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 34,
+  "nome": "Pesquisa de Preços",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 35,
+  "nome": "Manifestação de Interesse na IRP",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 36,
+  "nome": "Minuta de Edital",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 37,
+  "nome": "Documentos complementares da IRP",
+  "tipoInformacao": {
+   "codigo": 6,
+   "nome": "Intenção de Registro de Preço"
+  }
+ },
+ {
+  "id": 38,
+  "nome": "Extrato das despesas realizadas com cartão de pagamento",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 39,
+  "nome": "Orçamento estimado",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 40,
+  "nome": "Pesquisa de Preços",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ },
+ {
+  "id": 41,
+  "nome": "Pareceres",
+  "tipoInformacao": {
+   "codigo": 1,
+   "nome": "Contratação"
+  }
+ }
+]

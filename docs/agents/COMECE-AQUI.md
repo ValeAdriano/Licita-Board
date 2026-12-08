@@ -89,7 +89,7 @@ Plano de marcos, MVP e sprints: [`../roadmap-marcos.md`](../roadmap-marcos.md) (
 
 - O cruzamento de documentos (RF-05.15) considera todos os documentos da empresa com validade, não só os exigidos pelo edital (falta o checklist por edital).
 
-**Fila em 2026-12-07:** spec 13 aprovada; Q-48 a Q-50 prontos (auditoria de qualidade de ponta a ponta, job desligado por padrão); próximos: Q-51 (atos pós-disputa do PNCP), Q-52 (`.ics` por pessoa), Q-53 (ficha de termos dos portais) e Q-47 (conferência no navegador). Q-47 (conferência visual no navegador) precisa do Docker.
+**Fila em 2026-12-07:** spec 13 aprovada; Q-48 a Q-50 prontos (auditoria de qualidade de ponta a ponta, job desligado por padrão); Q-51 pronto (ficha do PNCP e rascunho da spec 13.5-b, §4.1, aguarda você); próximos: Q-52 (`.ics` por pessoa), Q-53 (ficha de termos dos portais) e Q-47 (conferência no navegador). Q-47 (conferência visual no navegador) precisa do Docker.
 
 **Rascunhos aguardando aprovação (2026-11-26):** spec 07 §9 (cenários salvos de preço, perguntas §9.11) e spec 09 §6 (alerta durante a sessão, perguntas §6.11).
 

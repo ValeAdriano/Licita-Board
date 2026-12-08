@@ -1,0 +1,45 @@
+{
+ "data": [
+  {
+   "numeroAtaRegistroPreco": "00072",
+   "anoAta": 2024,
+   "dataAssinatura": "2024-12-19",
+   "dataVigenciaInicio": "2024-12-20",
+   "dataVigenciaFim": "2026-12-19",
+   "dataCancelamento": null,
+   "cancelado": false,
+   "dataPublicacaoPncp": "2024-12-19T14:54:53",
+   "dataInclusao": "2024-12-19T14:54:53",
+   "dataAtualizacao": "2026-05-11T16:32:07",
+   "dataAtualizacaoGlobal": "2026-12-01T14:18:31",
+   "sequencialAta": 1,
+   "numeroControlePNCP": "10882594000165-1-000537/2024-000001",
+   "orgaoEntidade": {
+    "cnpj": "10882594000165",
+    "razaoSocial": "INSTITUTO FEDERAL DE EDUCACAO, CIENCIA E TECNOLOGIA DE SAO PAULO",
+    "esferaId": "F",
+    "poderId": "E"
+   },
+   "orgaoSubRogado": null,
+   "unidadeOrgao": {
+    "codigoUnidade": "158154",
+    "nomeUnidade": "INST.FED.DE EDUC.,CIENC.E TEC.DE SÃO PAULO",
+    "municipioNome": "São Paulo",
+    "codigoIbge": "3550308",
+    "ufSigla": "SP",
+    "ufNome": "São Paulo"
+   },
+   "unidadeSubRogada": null,
+   "modalidadeNome": "Pregão - Eletrônico",
+   "objetoCompra": "Aquisição de sistemas fotovoltaicos",
+   "informacaoComplementarCompra": " Para as respostas de esclarecimentos e impugnações deste edital acesse o link: https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/public/landing?destino=quadro-informativo&compra=15815405930002024",
+   "usuarioNome": "Contratos.gov.br",
+   "possibilidadeAdesao": true
+  }
+ ],
+ "totalRegistros": 1,
+ "totalPaginas": 1,
+ "numeroPagina": 1,
+ "paginasRestantes": 0,
+ "empty": false
+}

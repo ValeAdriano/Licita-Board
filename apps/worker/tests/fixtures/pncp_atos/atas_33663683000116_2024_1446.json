@@ -1,0 +1,45 @@
+{
+ "data": [
+  {
+   "numeroAtaRegistroPreco": "00031",
+   "anoAta": 2024,
+   "dataAssinatura": "2024-12-17",
+   "dataVigenciaInicio": "2024-12-18",
+   "dataVigenciaFim": "2026-12-17",
+   "dataCancelamento": null,
+   "cancelado": false,
+   "dataPublicacaoPncp": "2024-12-17T12:55:10",
+   "dataInclusao": "2024-12-17T12:55:10",
+   "dataAtualizacao": "2026-10-15T11:53:41",
+   "dataAtualizacaoGlobal": "2026-12-01T12:30:46",
+   "sequencialAta": 1,
+   "numeroControlePNCP": "33663683000116-1-001446/2024-000001",
+   "orgaoEntidade": {
+    "cnpj": "33663683000116",
+    "razaoSocial": "UNIVERSIDADE FEDERAL DO RIO DE JANEIRO",
+    "esferaId": "F",
+    "poderId": "E"
+   },
+   "orgaoSubRogado": null,
+   "unidadeOrgao": {
+    "codigoUnidade": "153149",
+    "nomeUnidade": "MEC-INSTITUTO DE PSIQUIATRIA DA UF/RJ",
+    "municipioNome": "Rio de Janeiro",
+    "codigoIbge": "3304557",
+    "ufSigla": "RJ",
+    "ufNome": "Rio de Janeiro"
+   },
+   "unidadeSubRogada": null,
+   "modalidadeNome": "Pregão - Eletrônico",
+   "objetoCompra": "Aquisição de computadores, notebooks e monitores para o IPUB",
+   "informacaoComplementarCompra": " Para as respostas de esclarecimentos e impugnações deste edital acesse o link: https://cnetmobile.estaleiro.serpro.gov.br/comprasnet-web/public/landing?destino=quadro-informativo&compra=15314905900072024",
+   "usuarioNome": "Contratos.gov.br",
+   "possibilidadeAdesao": true
+  }
+ ],
+ "totalRegistros": 1,
+ "totalPaginas": 1,
+ "numeroPagina": 1,
+ "paginasRestantes": 0,
+ "empty": false
+}

@@ -86,6 +86,63 @@
 - Idempotente por `(edital, ato, hash)`; ato já registrado à mão (9.5) não duplica (casar por tipo + data + número).
 - Critérios: fixture gravada do PNCP com atos reais públicos anonimizados, A x B (documento posterior de A não vira de B mesmo para edital acompanhado pelas duas).
 
+### 4.1 Spec curta do 13.5-b (Rascunho)
+
+- **Status:** `Rascunho` (Q-51, 2026-12-08). Base: [`docs/referencia/pncp-atos-pos-disputa.md`](../referencia/pncp-atos-pos-disputa.md) e fixtures em `apps/worker/tests/fixtures/pncp_atos/`. 🟡 = decisão do Adriano; ⚖️ = depende do jurídico.
+
+**O que a API entrega de fato (resumo da ficha):** estruturados = ata de registro de preços (`/compras/{a}/{s}/atas`), contratos e empenhos (`/contratos/contratacao/{a}/{s}`), resultados por item (já na 7.5) e o log `historico` da compra. Homologação e ata de sessão têm tipo de arquivo próprio (26, 27/28), mas **adjudicação, decisão de recurso e resposta a impugnação não têm**: chegam como arquivo `16 Outros Documentos` com título livre, e em compras federais (Compras.gov.br) quase nunca chegam (ficam no Comprasnet). Logo o 13.5-b cobre bem ata de RP, contrato e empenho; o resto é "provável" por título.
+
+**Fonte e frequência**
+
+- Só PNCP, só para `priv.acompanhamentos` com `status` fora de `encerrado`/`desistiu` e endereço PNCP extraível (`extrair_endereco_pncp`). 🟡 Monitorar também encerrados por N dias (sugestão: 180) para pegar contrato/ata tardios.
+- Job diário `monitorar_atos_pncp` (fila `ops.jobs`, cliente `ClienteHttp` com 2 req/s por host). Por compra: 1º `historico` (paginado, 50 por página); só se houver linha nova desde a última checagem busca `arquivos`, `atas` e `contratos/contratacao`. Uma compra acompanhada por várias empresas é consultada **uma vez** por rodada.
+- Arquivo não é baixado: grava `link_publico` = URL oficial do documento. 🟡 Baixar para o repositório (fluxo Fase 03) fica para depois.
+
+**Classificação (código puro, `rules/atos_pncp.py`)**
+
+- Tipo de arquivo explícito (26, 27/28, 11, 12, 17) → tipo certo. Tipo 16/41 → heurística de título (normalizado sem acento) com tabela da ficha §5 → `confianca = 'provavel'`; sem casamento → `outro`. Título é dado (regra 16), nunca vai para LLM nem para log.
+- Contratos de outro órgão (adesão à ata) ficam fora. Fornecedor `tipoPessoa = PF` é descartado (sem CPF/nome em lugar nenhum).
+- 🟡 "HOMOLOGACAO E ADJUDICACAO" num arquivo só: (a) grava os dois tipos com o mesmo link (recomendado) ou (b) só `homologacao`.
+- 🟡 Pedido de impugnação/recurso de terceiro (não a resposta): (a) `outro` com observação "publicado no PNCP" (recomendado) ou (b) ignorar.
+
+**Modelo de dados (nova migration; não altera a `20261206100000`)**
+
+- `priv.documentos_posteriores` ganha `origem text not null default 'manual' check (origem in ('manual','pncp'))`, `id_externo text` (`doc:{numeroControleCompra}:{sequencialDocumento}`, `ata:{numeroControlePNCP}`, `contrato:{numeroControlePNCP}`), `hash_conteudo text` (metadados normalizados), `confianca text check (confianca in ('certa','provavel'))`. Escrita pelo worker só por função `security definer` (grant de execução a `vv_worker`), nunca insert direto.
+- Nova tabela `priv.agenda_propostas` (id, empresa_id, acompanhamento_id, documento_posterior_id, `tipo_evento` sugerido, `data_base` = data do ato, `status` `pendente|confirmada|descartada`, `decidido_por`, `decidido_em`, `agenda_evento_id` quando confirmada). 🟡 Alternativa: reaproveitar `priv.agenda_eventos.status = 'sugerido'`; não recomendada porque `sugerido` já é o status inicial dos prazos calculados, os tipos de evento não cobrem homologação/ata/contrato e o `unique (acompanhamento_id, tipo)` impede duas propostas do mesmo tipo.
+- ⚖️ Qual ato propõe qual evento (ex.: homologação → assinatura da ata/contrato; decisão de recurso → ?) é regra de prazo: a tabela de mapeamento vem do Adriano/jurídico. Até lá a proposta leva só "publicado em X, confira e lance o prazo" com `data_base`, **sem data calculada**.
+
+**Idempotência**
+
+- `unique (acompanhamento_id, origem, id_externo)` **incluindo removidos**: documento que a pessoa removeu não volta. Mesmo `id_externo` com `hash_conteudo` diferente (retificação) atualiza link/data e o `audit` guarda o antes; não cria proposta nova. Documento com `statusAtivo=false` ou exclusão no `historico`: 🟡 (a) marca `observacao` "retirado no PNCP" e mantém (recomendado) ou (b) remove com motivo.
+- Rodada repetida no mesmo dia não cria nada novo (CA-3).
+
+**Casamento com o registro manual (9.5)**
+
+- Antes de inserir, procura linha `origem = 'manual'` viva do mesmo acompanhamento com mesmo `tipo` (e `subtipo`) e (`numero` normalizado igual **ou** `data_ato` igual). Casou → não cria; grava `id_externo`/`hash_conteudo` na linha manual (sem tocar campo digitado) para não repetir. 🟡 Casar também por data ±1 dia? Recomendação: não (evita casar atos diferentes).
+
+**Permissões**
+
+- Ver documentos: a policy atual (`agenda/visualizar`; contrato/ata/empenho também `contratos/visualizar`). Ver propostas: `agenda/visualizar`. Confirmar ou descartar: `agenda/editar` (§7), por função que confere empresa e grava `decidido_por`. Confirmar cria o evento pelo caminho já existente da agenda, como `origem_prazo = 'manual'`, `provisorio = true`.
+- Notificação: push/app genérico "Novo ato publicado em um edital acompanhado" + link (RF-13.4). 🟡 Ligar já ou só no 13.3.
+
+**Isolamento A x B**
+
+- pgTAP: `priv.agenda_propostas` (proposta de A invisível e não confirmável por B) e as colunas novas de `documentos_posteriores`. pytest com banco: edital acompanhado por A e B gera uma linha **por empresa**, cada uma com seu `empresa_id`; descartar em A não afeta B. e2e: rotas novas (`GET .../propostas`, `POST .../propostas/:id/confirmar|descartar`) com usuário de B recebendo 404.
+
+**Critérios de aceite**
+
+| # | Critério | Prova |
+| --- | --- | --- |
+| CA-1 | Classificador acerta os tipos das fixtures (`arquivos_46523171000104_2024_111.json`: impugnação, resposta, termo de julgamento, homologação/adjudicação; atas e contratos/empenho das outras duas) e manda título desconhecido para `outro` | pytest de `rules/atos_pncp.py` (≥ 80%) |
+| CA-2 | Adesão de outro órgão e fornecedor PF não viram documento | pytest com fixture |
+| CA-3 | Duas rodadas seguidas não duplicam documento nem proposta; retificação atualiza sem nova proposta; removido pela pessoa não volta | pytest com banco |
+| CA-4 | Ato já registrado à mão não duplica | pytest com banco |
+| CA-5 | Nenhum evento da agenda nasce sem confirmação de pessoa com `agenda/editar` | pytest + e2e |
+| CA-6 | A x B conforme acima | pgTAP + e2e |
+| CA-7 | Falha do PNCP (504, 429) num acompanhamento não para os outros e fica no painel de saúde | pytest com `ClienteHttp` falso |
+
+**Entregas sugeridas:** 13.5-b1 `rules/atos_pncp.py` + testes (sem migration) → 13.5-b2 migration, funções e job (com `revisor-migration`) → 13.5-b3 API, tela de propostas no acompanhamento e e2e (com `reviewer` + `revisor-seguranca`: integração externa e prazo).
+
 ## 5. Bloco 13.3 · Notificações externas (esboço)
 
 - **Calendário:** URL de assinatura `.ics` por pessoa (token próprio, revogável, só leitura, só eventos dos módulos que a pessoa vê; título genérico "Prazo · impugnação" + link; nada de órgão/valor). Token tratado como segredo (hash no banco, rotação).
