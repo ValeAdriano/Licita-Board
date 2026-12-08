@@ -1,8 +1,8 @@
 # Spec · Fase 13 · Integrações, automações avançadas e expansão
 
-- **Status:** `Rascunho` em 2026-11-26 (Claude Code, Q-39). **Aguarda aprovação do Adriano** e as respostas de §9; nada aqui vira código antes disso.
+- **Status:** `Aprovada` em 2026-12-07 pelo Adriano, com as recomendações de §9 (rascunho de 2026-11-26, Q-39). Cada bloco além do 13.6 ainda ganha spec curta própria antes do código.
 - **Onda:** 8 (expansão), contínua
-- **Autor:** Claude Code · **Aprovação:** pendente
+- **Autor:** Claude Code · **Aprovação:** Adriano, 2026-12-07
 - **Validação:** ⚖️ 13.5 (lançamento automático de prazos a partir de publicações) depende das regras de prazo da agenda, ainda não validadas pelo jurídico; 13.2 e 13.1 dependem de termos de uso e de contratos com terceiros.
 - **Fontes:** Prompt Mestre Fase 13 (13.1 a 13.6) e "Padrão técnico" (monitoramento); plano de desenvolvimento, Fase 13 (conectores BLL, BNC, Licitanet, ComprasBR, Portal de Compras Públicas, Licitações-e, DOM/SC; WhatsApp pela Meta Cloud API; virada SaaS); regras 4, 15, 16 e 17 do AGENTS.md; ADR-018 (Web Push). Código conferido: conectores em `apps/worker/src/worker/pesquisa/` (PNCP), `ops.fontes`/`ops.execucoes`/`ops.fonte_checagens`/`ops.cobertura_resultados` (migration `20261106100000`), coletor de resultados PNCP e `ops.resultado_coletas` (migration `20261207100000`), `.ics` e CSV/Excel da agenda, e-mail (`worker/email.py`) e push (`worker/push.py`), pendência "Atualizar documento" da Fase 03, painel de cobertura em `/plataforma` (`apps/api/src/pesquisa/pesquisa.controller.ts`).
 
@@ -127,11 +127,15 @@
 6. **Virada SaaS** (cadastro aberto, planos, cobrança) fica nesta fase? (a) não: spec própria quando houver decisão comercial; (b) sim. **Recomendação: (a)**.
 7. **Retenção dos achados de qualidade e idade máxima da ficha técnica:** achados (a) 180 dias e depois só a contagem; (b) para sempre; ficha "antiga" a partir de 24 meses de emissão (ou outro prazo da operação). **Recomendação: (a) e 24 meses**, ajustável por empresa.
 
+### 9.1 Respostas (2026-12-07)
+
+Adriano aprovou a spec com as recomendações: 1 (a) ordem 13.6 → 13.5 → 13.3 calendário → 13.1 → 13.4 → 13.2; 2 (a) sem WhatsApp agora, (c) quando houver conta (custo pede ok); 3 (a) 13.5 só propõe o evento; 4 sem portal escolhido: primeiro a ficha de termos de todos, sem código; 5 (a) nunca armazenar certificado; 6 (a) SaaS em spec própria (autocadastro aberto já decidido em 2026-11-26); 7 (a) achados por 180 dias e depois só contagem, ficha antiga a partir de 24 meses, ajustável por empresa.
+
 ## 10. Plano de entregas (itens para a fila)
 
 | Item | Bloco | Conteúdo | Tier | Migration |
 | --- | --- | --- | --- | --- |
-| 13.6-a | 13.6 | `rules/qualidade.py` com as verificações de §3.1 e testes primeiro | médio | não |
+| 13.6-a | 13.6 | `rules/qualidade.py` com as verificações de §3.1 e testes primeiro (**pronto em 2026-12-07**, Q-48) | médio | não |
 | 13.6-b | 13.6 | `ops.qualidade_rodadas`/`ops.qualidade_achados`, RLS, job diário, pgTAP + A x B | alto | sim |
 | 13.6-c | 13.6 | API + telas (plataforma e Início) + e2e A x B | médio | não |
 | 13.5-a | 13.5 | Ficha da API do PNCP para atos pós-disputa (o que vem estruturado) e fixtures gravadas | alto | não |

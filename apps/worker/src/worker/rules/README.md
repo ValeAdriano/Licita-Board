@@ -1,6 +1,6 @@
 # rules/
 
-Código puro e determinístico: prazos (`prazos.py`), preços (`precos.py`), unidades (`unidades.py`).
+Código puro e determinístico: prazos (`prazos.py`), preços (`precos.py`), unidades (`unidades.py`), qualidade dos dados (`qualidade.py`).
 
 - Sem I/O, sem banco, sem IA. Entrada e saída tipadas.
 - Dinheiro só em `decimal.Decimal`. `float` é proibido (Semgrep bloqueia).

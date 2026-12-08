@@ -30,3 +30,4 @@ Quadro simples de coordenação entre agentes. Atualize ao pegar e ao largar uma
 | main (push direto) | Claude Code | infra | Railway no ar (branch `producao`), correções da revisão de segurança aplicadas | — | 2026-11-26 | pendente: Turnstile, SMTP, S3, backup, KEK em cofre (`docs/operacao/railway.md`) |
 | main (push direto) | Claude Code | 01 / infra | Autocadastro aberto em produção (tela, API e `vv.cadastro` no start do Postgres) | — | 2026-11-26 | pronto |
 | main (push direto) | Claude Code | UI | Revisão estática de acessibilidade/UI (foco visível, `role=status`, nova aba, skip link, rótulos de enums, "Carregando" do App). Falta conferir 360 px e modo escuro no navegador (Docker não subiu na sessão) | — | 2026-12-07 | pronto (sem navegador) |
+| main (push direto) | Claude Code | 13 | Spec 13 aprovada; Q-48 (13.6-a) `rules/qualidade.py` pronto. Próximo: Q-49 (migration + job + A x B) | — | 2026-12-07 | pronto |
