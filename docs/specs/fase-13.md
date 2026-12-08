@@ -86,9 +86,9 @@
 - Idempotente por `(edital, ato, hash)`; ato já registrado à mão (9.5) não duplica (casar por tipo + data + número).
 - Critérios: fixture gravada do PNCP com atos reais públicos anonimizados, A x B (documento posterior de A não vira de B mesmo para edital acompanhado pelas duas).
 
-### 4.1 Spec curta do 13.5-b (Rascunho)
+### 4.1 Spec curta do 13.5-b (Aprovada)
 
-- **Status:** `Rascunho` (Q-51, 2026-12-08). Base: [`docs/referencia/pncp-atos-pos-disputa.md`](../referencia/pncp-atos-pos-disputa.md) e fixtures em `apps/worker/tests/fixtures/pncp_atos/`. 🟡 = decisão do Adriano; ⚖️ = depende do jurídico.
+- **Status:** `Aprovada` pelo Adriano em 2026-12-08 com as recomendações: monitorar encerrados por 180 dias; só link (sem baixar arquivo); "HOMOLOGACAO E ADJUDICACAO" grava os dois tipos; pedido de terceiro vira `outro` com observação; documento retirado no PNCP fica com observação; casamento manual sem tolerância de ±1 dia; nova tabela `priv.agenda_propostas`; ⚖️ proposta sem data calculada até o jurídico mapear ato → evento; notificação só no app agora (push genérico entra com o 13.3). Rascunho de Q-51, 2026-12-08. Base: [`docs/referencia/pncp-atos-pos-disputa.md`](../referencia/pncp-atos-pos-disputa.md) e fixtures em `apps/worker/tests/fixtures/pncp_atos/`. 🟡 = decisão do Adriano; ⚖️ = depende do jurídico.
 
 **O que a API entrega de fato (resumo da ficha):** estruturados = ata de registro de preços (`/compras/{a}/{s}/atas`), contratos e empenhos (`/contratos/contratacao/{a}/{s}`), resultados por item (já na 7.5) e o log `historico` da compra. Homologação e ata de sessão têm tipo de arquivo próprio (26, 27/28), mas **adjudicação, decisão de recurso e resposta a impugnação não têm**: chegam como arquivo `16 Outros Documentos` com título livre, e em compras federais (Compras.gov.br) quase nunca chegam (ficam no Comprasnet). Logo o 13.5-b cobre bem ata de RP, contrato e empenho; o resto é "provável" por título.
 
@@ -150,7 +150,9 @@
 - **E-mail:** o relatório diário e os alertas já existem; incluir prazos jurídicos com o mesmo texto genérico.
 - Critérios: composição sem dado sensível testada (lista de proibidos: CNPJ, valores, nomes de órgão, motivo), opt-out funcionando, falha do canal externo registrada sem derrubar os outros.
 
-### 5.1 Spec curta do 13.3-a · Assinatura de calendário (Rascunho, 2026-12-08, Q-52)
+### 5.1 Spec curta do 13.3-a · Assinatura de calendário (Aprovada, 2026-12-08, Q-52)
+
+**Status:** `Aprovada` pelo Adriano em 2026-12-08 com as 5 recomendações: (1) todos os eventos da empresa que a pessoa vê; (2) link do acompanhamento na descrição; (3) trigger de revogação em `core.vinculos`/`core.usuarios`; (4) janela −30/+180 dias; (5) revogar após 90 dias sem uso.
 
 **Escopo:** URL `.ics` por pessoa e por empresa, assinada pelo Google/Apple/Outlook e atualizada sozinha. O download atual (`GET empresas/:empresa/agenda/calendario.ics`, com órgão e objeto) continua igual. Opt-in: nada existe até a pessoa criar a assinatura (RF-13.5).
 
