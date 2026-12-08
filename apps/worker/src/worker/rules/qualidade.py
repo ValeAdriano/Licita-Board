@@ -4,6 +4,10 @@
 `detalhe` leva só ids, contagens, datas e códigos: nunca texto livre nem PII.
 `empresa_id` None = achado de plataforma. Limiares são parâmetros com o default da spec
 (o de 24 meses das fichas aguarda a pergunta 7).
+`produtos_classificacao_suspeita` deve receber `categorias_dos_itens` SÓ da mesma empresa
+(senão vaza uso de outra). `jobs_falhando` nunca leva mensagem de erro no detalhe.
+`documentos_pendentes`: tabela 'pub.editais', registro_id = edital_id; a chave de dedupe no banco
+inclui `empresa_id`.
 """
 
 import calendar
@@ -50,6 +54,7 @@ class Fonte:
     ultima_checagem_ok: bool | None
     ultima_execucao: datetime | None
     intervalo: timedelta
+    criada_em: datetime
 
 
 @dataclass(frozen=True)
@@ -115,26 +120,32 @@ def editais_duplicados(editais: Sequence[EditalRef]) -> list[Achado]:
     por_externo: dict[tuple[str, str], list[EditalRef]] = defaultdict(list)
     por_conteudo: dict[tuple[str, str, str], list[EditalRef]] = defaultdict(list)
     for e in editais:
-        por_externo[(e.fonte, "".join(e.id_externo.lower().split()))].append(e)
+        ext = "".join(e.id_externo.lower().split())
+        if ext:
+            por_externo[(e.fonte, ext)].append(e)
         o, n, ob = (" ".join(x.lower().split()) for x in (e.orgao, e.numero, e.objeto))
-        por_conteudo[(o, n, ob)].append(e)
-    grupos: list[list[EditalRef]] = [g for g in por_externo.values() if len(g) > 1]
-    for g in por_conteudo.values():
-        membros = {e.id for e in g}
-        # entre fontes diferentes e sem vínculo entre si
-        if len({e.fonte for e in g}) > 1 and not any(e.vinculado_a in membros for e in g):
-            grupos.append(g)
-    vistos: set[frozenset[str]] = set()
-    achados = []
+        if o and n and ob:
+            por_conteudo[(o, n, ob)].append(e)
+    grupos: list[set[str]] = []
+    for entre_fontes, mapa in ((False, por_externo), (True, por_conteudo)):
+        for grupo in mapa.values():
+            membros = {e.id for e in grupo}
+            # edital vinculado a outro membro do grupo é o mesmo edital, não duplicata
+            resto = [e for e in grupo if e.vinculado_a not in membros]
+            if len(resto) > 1 and (not entre_fontes or len({e.fonte for e in resto}) > 1):
+                grupos.append(membros)
+    # une grupos que compartilham ids (componentes conexos): um achado por componente
+    comps: list[set[str]] = []
     for g in grupos:
-        ids = sorted(e.id for e in g)
-        if frozenset(ids) in vistos:
-            continue
-        vistos.add(frozenset(ids))
-        achados.append(
-            Achado("edital_duplicado", "media", None, "pub.editais", ids[0], {"ids": ids})
-        )
-    return achados
+        novo = set(g)
+        for c in [c for c in comps if c & novo]:
+            novo |= c
+            comps.remove(c)
+        comps.append(novo)
+    return [
+        Achado("edital_duplicado", "media", None, "pub.editais", ids[0], {"ids": ids})
+        for ids in sorted(sorted(c) for c in comps)
+    ]
 
 
 def fontes_com_erro(fontes: Sequence[Fonte], agora: datetime) -> list[Achado]:
@@ -151,7 +162,7 @@ def fontes_com_erro(fontes: Sequence[Fonte], agora: datetime) -> list[Achado]:
         if f.ativa
         and (
             f.ultima_checagem_ok is False
-            or (f.ultima_execucao is not None and agora - f.ultima_execucao > 2 * f.intervalo)
+            or agora - (f.ultima_execucao or f.criada_em) > 2 * f.intervalo
         )
     ]
 
@@ -161,8 +172,10 @@ def produtos_classificacao_suspeita(produtos: Sequence[Produto], minimo: int = 3
     for p in produtos:
         if len(p.categorias_dos_itens) < minimo:
             continue
-        [(comum, _)] = Counter(p.categorias_dos_itens).most_common(1)
-        if comum != p.categoria:
+        cont = Counter(p.categorias_dos_itens)
+        # maior contagem; empate resolvido por ordem alfabética
+        comum = min(cont, key=lambda c: (-cont[c], c))
+        if cont[p.categoria] < cont[comum]:
             achados.append(
                 Achado(
                     "produto_classificacao_suspeita",
@@ -217,7 +230,7 @@ def documentos_pendentes(pendencias: Sequence[Pendencia]) -> list[Achado]:
             "documento_pendente",
             "alta",
             p.empresa_id,
-            "priv.documento_pendencias",
+            "pub.editais",
             p.edital_id,
             {"ausentes": p.ausentes, "vencidos": p.vencidos},
         )

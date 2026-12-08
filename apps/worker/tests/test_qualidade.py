@@ -92,8 +92,9 @@ def test_duplicado_nao_acusa_limpo_vinculado_ou_mesma_fonte() -> None:
 
 
 def _fonte(ativa: bool = True, ok: bool | None = True, exec_: datetime | None = AGORA,
-           iv: timedelta = timedelta(hours=1)) -> Fonte:  # fmt: skip
-    return Fonte("f1", "pncp", ativa, ok, exec_, iv)
+           iv: timedelta = timedelta(hours=1),
+           criada_em: datetime = AGORA - timedelta(days=30)) -> Fonte:  # fmt: skip
+    return Fonte("f1", "pncp", ativa, ok, exec_, iv, criada_em)
 
 
 def test_fontes_com_erro() -> None:
@@ -224,3 +225,38 @@ def test_detalhe_sem_texto_livre() -> None:
     for a in achados:
         assert not PROIBIDAS & set(a.detalhe)
         assert all(isinstance(v, (str, int, list, type(None))) for v in a.detalhe.values())
+
+
+def test_produto_empate_nao_acusa() -> None:
+    assert produtos_classificacao_suspeita([Produto("p", A, "B", ["A", "A", "B", "B"])]) == []
+    [a] = produtos_classificacao_suspeita([Produto("p", A, "C", ["B", "A", "B", "A"])])
+    assert a.detalhe["categoria_comum"] == "A"
+
+
+def test_fonte_sem_execucao() -> None:
+    nova = _fonte(exec_=None, criada_em=AGORA - timedelta(hours=1))
+    assert fontes_com_erro([nova], AGORA) == []
+    antiga = _fonte(exec_=None, criada_em=AGORA - timedelta(hours=3))
+    assert len(fontes_com_erro([antiga], AGORA)) == 1
+
+
+def test_duplicado_chave_vazia_nao_acusa() -> None:
+    assert editais_duplicados([_ed("1", "pncp", " "), _ed("2", "pncp", "")]) == []
+    assert editais_duplicados([_ed("1", "pncp", "a", obj=""), _ed("2", "bll", "b", obj="")]) == []
+
+
+def test_duplicado_vinculo_parcial_e_componentes() -> None:
+    # 2 vinculado a 1; 3 é outro edital igual em outra fonte: acusa 1 e 3 (e 2 entra no grupo)
+    eds = [_ed("1", "pncp", "a"), _ed("2", "bll", "b", vinc="1"), _ed("3", "dom", "c")]
+    [a] = editais_duplicados(eds)
+    assert sorted(a.detalhe["ids"]) == ["1", "2", "3"]
+    # grupos sobrepostos viram um só achado: 1~2 por id externo, 2~3 por conteúdo
+    eds = [_ed("1", "pncp", "a", "o1"), _ed("2", "pncp", "a", "o2", "5", "z"),
+           _ed("3", "bll", "q", "o2", "5", "z")]  # fmt: skip
+    [a] = editais_duplicados(eds)
+    assert a.detalhe["ids"] == ["1", "2", "3"]
+
+
+def test_documento_pendente_tabela_editais() -> None:
+    [a] = documentos_pendentes([Pendencia(A, "e1", 1, 0)])
+    assert a.tabela == "pub.editais"

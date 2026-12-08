@@ -63,6 +63,8 @@
 - `ops.qualidade_rodadas` (id, iniciada_em, concluida_em, versao_regras, erro) e `ops.qualidade_achados` (id, rodada_id, codigo, gravidade, `empresa_id` nulo = plataforma, referência `tabela` + `registro_id`, detalhe jsonb **sem PII**, resolvido_em, resolvido_por, nota). RLS: achado com `empresa_id` só para quem tem `relatorios/visualizar` naquela empresa; achado de plataforma só SUPERADMIN. Escrita só pelo worker (`vv_worker`) e "marcar resolvido" por função.
 - Teste A x B de `ops.qualidade_achados` (achado da empresa A invisível para B), mesmo estando em `ops`.
 
+- **Requisitos da revisão de segurança (2026-12-07, para o 13.6-b/Q-49):** dedupe do CA-4 por `unique (codigo, empresa_id, tabela, registro_id) nulls not distinct where resolvido_em is null`; `registro_id text` (o `job_falhando` grava o tipo do job); `detalhe` com allowlist de chaves por código no worker; `nota` com limite de tamanho, nunca em log nem push; `job_falhando` nunca copia mensagem de erro; escrita só por `vv_worker` com grant por coluna (sem update/delete além de "marcar resolvido" por função que valida empresa e grava `resolvido_por`); nada de `using (true)` em `ops`; retenção de 180 dias. **Ameaça T1 na agregação:** o worker lê várias empresas como `vv_worker`; toda verificação de empresa usa só dados da própria empresa (ex.: `categorias_dos_itens` do produto vem só de itens da mesma empresa), antes mesmo do RLS.
+
 ### 3.3 Telas
 
 - **Plataforma (SUPERADMIN):** aba "Qualidade" no painel de cobertura: achados de plataforma por código, com tendência.
