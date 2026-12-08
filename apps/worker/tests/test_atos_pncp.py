@@ -155,3 +155,20 @@ def test_malformado_nao_levanta() -> None:
     assert a.classificar_arquivo(_doc(26, "t", dataPublicacaoPncp="xx"), COMPRA) == []
     assert a.ato_de_ata({}) is None
     assert a.ato_de_contrato({"orgaoEntidade": {"cnpj": "1"}, "tipoPessoa": "PJ"}, "1") is None
+
+
+def test_link_recusa_truques_de_parser() -> None:
+    _link = a._link
+    assert _link("https://pncp.gov.br/a/b?x=1") == "https://pncp.gov.br/a/b?x=1"
+    assert _link("https://PNCP.gov.br/a#frag") == "https://pncp.gov.br/a"
+    for ruim in [
+        "https://evil.com\\@pncp.gov.br/x",
+        "https://user@pncp.gov.br/x",
+        "https://pncp.gov.br:8443/x",
+        "https://pncp.gov.br/x y",
+        "http://pncp.gov.br/x",
+        "javascript:alert(1)",
+        "https://pncp.gov.br.evil.com/x",
+        None,
+    ]:
+        assert _link(ruim) is None

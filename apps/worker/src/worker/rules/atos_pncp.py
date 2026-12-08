@@ -14,7 +14,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 _EXPLICITOS = {
     26: "homologacao",
@@ -62,13 +62,22 @@ def _data(s: str) -> dt.date:
 
 
 def _link(u: Any) -> str | None:
+    bruto = str(u or "")
+    # recusa o que gera divergência entre parsers (barra invertida, userinfo, espaço, controle)
+    proibido = any(c in "\\@" or c.isspace() or ord(c) < 32 for c in bruto)
+    if not bruto or proibido:
+        return None
     try:
-        p = urlparse(str(u or ""))
+        p = urlparse(bruto)
         host = p.hostname or ""
+        porta = p.port
     except ValueError:
         return None
-    ok = p.scheme == "https" and (host == "pncp.gov.br" or host.endswith(".pncp.gov.br"))
-    return str(u) if ok else None
+    if p.scheme != "https" or porta is not None or p.username or p.password:
+        return None
+    if host != "pncp.gov.br" and not host.endswith(".pncp.gov.br"):
+        return None
+    return urlunparse(("https", host, p.path, "", p.query, ""))
 
 
 def _hash(*partes: Any) -> str:
