@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     fila_ativa: bool = False
     # Auditoria diária de qualidade dos dados (Fase 13, §3): desligada por padrão; VV_QUALIDADE_ATIVA=true agenda o job. Rollback: desligar.
     qualidade_ativa: bool = False
+    # Monitoramento diário de atos pós-disputa no PNCP (Fase 13, 13.5-b): desligado por padrão; VV_ATOS_PNCP_ATIVO=true agenda os jobs. Rollback: desligar.
+    atos_pncp_ativo: bool = False
     # E-mail transacional por SMTP (Mailpit em dev; Resend/SES via SMTP em prod, spec decisão 3).
     smtp_host: str = "localhost"
     smtp_port: int = 1025

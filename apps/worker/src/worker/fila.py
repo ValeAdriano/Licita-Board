@@ -18,6 +18,8 @@ from worker.agenda_alertas import processar as alertas_da_agenda
 from worker.agenda_documentos import cruzar_todos as cruzar_documentos
 from worker.agenda_retificacao import reavaliar as reavaliar_retificacoes
 from worker.analise import analisar
+from worker.atos_pncp import enfileirar as enfileirar_atos_pncp
+from worker.atos_pncp import monitorar_edital as monitorar_atos_edital
 from worker.chave_ia import cliente_da_empresa, testar_chave
 from worker.checklist import calcular as calcular_checklist
 from worker.checklist import enfileirar as enfileirar_checklists
@@ -118,6 +120,7 @@ class Handlers:
             "relatorio_diario": self.relatorio_diario,
             "auditoria_qualidade": self.auditoria_qualidade,
             "coletar_resultados_edital": self.coletar_resultados_edital,
+            "monitorar_atos_pncp": self.monitorar_atos_pncp,
         }
         # Sem chave VAPID o push fica desligado: o job espera na fila, sem tentativa gasta.
         if self._push is not None:
@@ -427,6 +430,21 @@ class Handlers:
         )
         coletar_resultados_edital(conn, str(job["payload"]["edital_id"]), http)
 
+    def monitorar_atos_pncp(self, conn: psycopg.Connection[Any], job: Job) -> None:
+        # Só o id do edital vem no payload; empresa nenhuma: o ato é gravado por acompanhamento, no banco.
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("select hosts_permitidos, parametros from ops.fontes where slug = 'pncp'")
+            f = cur.fetchone()
+        if f is None:
+            raise ErroPermanente("fonte pncp não cadastrada")
+        ua = f"VV-Licitacoes-Robo/1.0 (+{self._s.robo_contato or 'contato-nao-configurado'})"
+        http = ClienteHttp(
+            ua,
+            list(f["hosts_permitidos"]),
+            float(f["parametros"].get("requisicoes_por_segundo", 2)),
+        )
+        monitorar_atos_edital(conn, str(job["payload"]["edital_id"]), http)
+
     def coletar_fonte(self, conn: psycopg.Connection[Any], job: Job) -> None:
         # Só a execução do banco manda: fonte, janela e parâmetros nunca vêm do payload.
         execucao_id = str(job["payload"]["execucao_id"])
@@ -550,7 +568,7 @@ PESADOS = frozenset({"coletar_fonte", "baixar_arquivo_edital", "extrair_texto", 
 PRIORIDADE_PESADOS = frozenset({"coletar_fonte"})
 
 
-def consumir(
+def consumir(  # noqa: PLR0912, PLR0915 - laço único do consumidor
     settings: Settings,
     enviador: Enviador,
     parar: threading.Event,
@@ -607,6 +625,10 @@ def consumir(
                                     enfileirar_relatorios(conn, agora.astimezone(FUSO).date())
                                 if settings.qualidade_ativa:  # um job por dia (chave do dia)
                                     enfileirar_qualidade(conn, agora.astimezone(FUSO).date())
+                                if (
+                                    settings.atos_pncp_ativo
+                                ):  # um job por compra por dia (chave do dia)
+                                    enfileirar_atos_pncp(conn, agora, agora.astimezone(FUSO).date())
                                 ultima_hora_agenda = hora
                         except Exception as e:
                             conn.rollback()

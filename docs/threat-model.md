@@ -491,3 +491,8 @@ As ameaças T5.2 (logout que falha aberto), T5.3 (sessão sequestrada vira posse
 | Feed de A lido com token de B ou depois de perder acesso | token amarrado a empresa + pessoa; validade conferida no banco a cada pedido (cache só do .ics); triggers revogam ao desativar vínculo/usuário | `isolamento/priv_calendario_assinaturas`, e2e | implementado |
 | Dado sensível no calendário de terceiro | feed só com tipo, status, data e link; tipo TS sem campos sensíveis; teste de composição | `calendario.spec.ts` | implementado |
 | Contornar o MFA pelo link | step-up `calendario_assinatura` para criar/rotacionar; o token só lê | e2e | implementado |
+
+## T-13.5 · Monitor de atos do PNCP: taxa e subdomínios (nova, Q-54 b2)
+
+- **Taxa:** o `ClienteHttp` limita 2 req/s por host **dentro do processo** (estado em memória). A fila não limita jobs por tipo em execução; com N processos de worker a taxa para o PNCP é até N × 2 req/s. Mitigação atual: um único worker leve em produção e jobs por compra com chave do dia. Se subir o número de workers, limitar `monitorar_atos_pncp` ou baixar `requisicoes_por_segundo` da fonte `pncp`.
+- **Host permitido:** `ops.fontes.hosts_permitidos` aceita o domínio e seus subdomínios; um subdomínio `*.pncp.gov.br` sob controle de terceiro serviria JSON de atos. O link gravado em `documentos_posteriores` é revalidado em `rules/atos_pncp._link` (https, sem porta, sem userinfo, `pncp.gov.br` ou subdomínio); o texto de título é dado e nunca vai para log nem para IA. Risco residual aceito; endurecer para host exato se a fonte passar a usar só `pncp.gov.br`.
