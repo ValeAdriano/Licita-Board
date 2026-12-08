@@ -2,6 +2,7 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { AcessoModule } from './acesso/acesso.module.js';
 import { AgendaModule } from './agenda/agenda.module.js';
+import { redigirUrl } from './agenda/calendario.controller.js';
 import { AnalisesModule } from './analises/analises.module.js';
 import { ContratosModule } from './contratos/contratos.module.js';
 import { TarefasModule } from './tarefas/tarefas.module.js';
@@ -32,6 +33,8 @@ export class AppModule {
         LoggerModule.forRoot({
           pinoHttp: {
             level: config.LOG_LEVEL,
+            // O token do calendário assinado viaja na URL: nunca vai inteiro para o log.
+            serializers: { req: (r: { url?: string }) => ({ ...r, url: redigirUrl(r.url) }) },
             // Logs JSON sem PII nem segredo (AGENTS.md §7): cabeçalhos de sessão nunca saem.
             redact: [
               'req.headers.authorization',

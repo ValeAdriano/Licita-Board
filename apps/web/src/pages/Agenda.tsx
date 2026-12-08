@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAcesso } from '../features/acesso/contexto'
 import { useGet } from '../features/acesso/useGet'
+import { AssinaturaCalendario } from '../features/agenda/AssinaturaCalendario'
 import { Acompanhados } from '../features/agenda/Acompanhados'
 import { Calendario } from '../features/agenda/Calendario'
 import { Configuracao } from '../features/agenda/Configuracao'
@@ -67,6 +68,7 @@ export default function Agenda() {
         }
       />
       <AvisoNota tipo="atencao" resumo="Prazos ainda não validados pelo jurídico: confira sempre o edital." texto="Os prazos seguem as regras do Prompt Mestre e ainda NÃO foram validados pelo jurídico (aparecem com o selo “⚖️ Regra não validada”). Prazo calculado sobre abertura não confirmada é provisório. Confira sempre o edital." />
+      <AssinaturaCalendario key={empresaId} empresaId={empresaId} />
       <Resumo key={empresaId} empresaId={empresaId} />
       <Abas
         rotulo="Agenda"

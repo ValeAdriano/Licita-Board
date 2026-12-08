@@ -63,6 +63,11 @@ describe('carregarConfig', () => {
     }
   });
 
+  it('fora de dev, APP_URL só com https', () => {
+    expect(() => carregarConfig({ ...base, VV_ENV: 'prod', APP_URL: 'http://app.vv.test' })).toThrow('APP_URL');
+    expect(carregarConfig({ ...base, APP_URL: 'http://localhost:5173' }).APP_URL).toBe('http://localhost:5173');
+  });
+
   it('fora de dev, CORS_ORIGINS https e TRUST_PROXY explícito', () => {
     for (const env of ['prod', 'homolog']) {
       expect(() => carregarConfig({ ...base, VV_ENV: env, TRUST_PROXY: '172.20.0.2' })).toThrow('CORS_ORIGINS');

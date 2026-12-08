@@ -1,6 +1,6 @@
 # Comece aqui · passagem de bastão entre agentes
 
-Primeiro arquivo para quem assume o desenvolvimento (qualquer agente ou pessoa). **Mantenha-o atualizado a cada bloco de trabalho** (AGENTS.md regra 20): estado real, pendências e próximos passos. Última atualização: 2026-12-08 (Q-50 auditoria de qualidade: API e telas).
+Primeiro arquivo para quem assume o desenvolvimento (qualquer agente ou pessoa). **Mantenha-o atualizado a cada bloco de trabalho** (AGENTS.md regra 20): estado real, pendências e próximos passos. Última atualização: 2026-12-08 (Q-52 assinatura de calendário; Q-54 b1).
 
 ## 1. Regras que mais custam caro quando esquecidas
 
@@ -89,7 +89,7 @@ Plano de marcos, MVP e sprints: [`../roadmap-marcos.md`](../roadmap-marcos.md) (
 
 - O cruzamento de documentos (RF-05.15) considera todos os documentos da empresa com validade, não só os exigidos pelo edital (falta o checklist por edital).
 
-**Fila em 2026-12-07:** spec 13 aprovada; Q-48 a Q-50 prontos (auditoria de qualidade de ponta a ponta, job desligado por padrão); Q-51 pronto (ficha do PNCP e rascunho da spec 13.5-b, §4.1, aguarda você); próximos: Q-52 (`.ics` por pessoa), Q-53 pronto (5 de 7 portais já chegam pelo PNCP; ver `docs/referencia/portais-fichas-termos.md`), Q-55 pronto (plataforma de origem no painel de cobertura de /plataforma: use para decidir conector próprio) e Q-47 (conferência no navegador). Q-47 (conferência visual no navegador) precisa do Docker.
+**Fila em 2026-12-07:** spec 13 aprovada; Q-48 a Q-50 prontos (auditoria de qualidade de ponta a ponta, job desligado por padrão); Q-51 pronto; Q-52 pronto (assinatura de calendário por link: rota pública `/api/calendario/<token>.ics`, step-up `calendario_assinatura`, `APP_URL` https fora de dev, `CALENDARIO_LIMITE_MIN`); Q-54 em curso (b1 regras prontas); Q-53 pronto (5 de 7 portais já chegam pelo PNCP; ver `docs/referencia/portais-fichas-termos.md`), Q-55 pronto (plataforma de origem no painel de cobertura de /plataforma: use para decidir conector próprio) e Q-47 (conferência no navegador). Q-47 (conferência visual no navegador) precisa do Docker.
 
 **Rascunhos aguardando aprovação (2026-11-26):** spec 07 §9 (cenários salvos de preço, perguntas §9.11) e spec 09 §6 (alerta durante a sessão, perguntas §6.11).
 

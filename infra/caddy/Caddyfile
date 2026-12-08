@@ -27,7 +27,7 @@
 		-Server
 	}
 
-	# Nada de segredo em log: cookie, token CSRF e Authorization saem do registro de acesso.
+	# Nada de segredo em log: cookie, token CSRF e Authorization saem do registro de acesso, e o token do calendário assinado some da URL.
 	log {
 		output stdout
 		format filter {
@@ -36,6 +36,7 @@
 				request>headers>Cookie delete
 				request>headers>Authorization delete
 				request>headers>X-Csrf-Token delete
+				request>uri regexp "(?i)(/calendario/)[^/?#]+" "$1***"
 				resp_headers>Set-Cookie delete
 			}
 		}

@@ -158,4 +158,12 @@ log="$(docker logs vv-caddy-teste 2>&1)"
 grep -q 'marca-do-log' <<<"$log" && ok "o log de acesso existe (controle positivo)" || nok "o log de acesso não registrou a requisição"
 grep -q "$marca" <<<"$log" && nok "segredo (cookie, CSRF, Authorization ou Set-Cookie) apareceu no log" || ok "cookie, CSRF, Authorization e Set-Cookie fora do log"
 
+# Token do calendário assinado na URL: o log guarda /calendario/***.ics, nunca o token.
+tcal="tokenfalsodocalendario0123456789abcdefghijk"
+curl -s -o /dev/null "$base/api/calendario/$tcal.ics"; curl -s -o /dev/null "$base/api/CALENDARIO/$tcal.ICS"; curl -s -o /dev/null "$base/api/calendario/$tcal"; curl -s -o /dev/null "$base/api/calendario/$tcal%2Eics"
+sleep 1
+log="$(docker logs vv-caddy-teste 2>&1)"
+grep -q "$tcal" <<<"$log" && nok "o token do calendário apareceu no log" || ok "token do calendário fora do log"
+grep -qi '/calendario/\*\*\*' <<<"$log" && ok "a URL do calendário é registrada redigida (controle positivo)" || nok "a URL redigida do calendário não aparece no log"
+
 [ "$falhas" -eq 0 ] && echo "CADDY: tudo certo" || { echo "CADDY: $falhas falha(s)" >&2; exit 1; }

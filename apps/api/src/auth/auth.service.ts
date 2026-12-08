@@ -45,10 +45,12 @@ export function chaveDeIp(ip: string | null): string {
 export class LimitePorIp {
   private readonly pedidos = new Map<string, number[]>();
 
+  constructor(private readonly max = MAX_POR_JANELA) {}
+
   permitir(ip: string | null, agora = Date.now()): boolean {
     const chave = chaveDeIp(ip);
     const recentes = (this.pedidos.get(chave) ?? []).filter((t) => agora - t < JANELA_MS);
-    if (recentes.length >= MAX_POR_JANELA) {
+    if (recentes.length >= this.max) {
       this.pedidos.set(chave, recentes);
       return false;
     }

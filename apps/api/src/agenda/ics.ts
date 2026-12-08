@@ -67,3 +67,30 @@ export function gerarIcs(eventos: EventoIcs[], agora: Date): string {
   L.push('END:VCALENDAR')
   return `${L.map(dobrar).join('\r\n')}\r\n`
 }
+
+// Feed da assinatura de calendário (Q-52): SÓ o que priv.feed_calendario devolve. O tipo não tem órgão, objeto, edital, valor nem responsável
+// de propósito: o evento sai do sistema para o celular de qualquer pessoa com o link (T7). O DTSTAMP vem do próprio evento (updated_at), então o
+// mesmo conteúdo gera o mesmo arquivo (ETag estável).
+export interface EventoFeed {
+  evento_id: string; tipo: string; status: string; data_limite_legal: string; provisorio: boolean; acompanhamento_id: string; updated_at: string
+}
+const ENCERRADOS = new Set(['prazo_perdido', 'protocolado', 'respondido', 'dispensado'])
+
+export function gerarIcsAssinatura(eventos: EventoFeed[], appUrl: string): string {
+  const L: string[] = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//VV Licitações//Assinatura//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:VV Licitações', 'X-WR-TIMEZONE:America/Sao_Paulo']
+  for (const e of eventos) {
+    const inicio = new Date(e.data_limite_legal)
+    const alterado = new Date(e.updated_at)
+    if (Number.isNaN(inicio.getTime()) || Number.isNaN(alterado.getTime())) continue
+    const resumo = e.tipo === 'disputa' ? 'Disputa' : `Prazo · ${TIPO[e.tipo] ?? e.tipo}`
+    const notas = [`Abra no VV Licitações: ${appUrl}/agenda/acompanhamentos/${e.acompanhamento_id}`, e.provisorio ? 'Data provisória' : ''].filter(Boolean)
+    L.push('BEGIN:VEVENT', `UID:${e.evento_id}@vv-licitacoes`, `DTSTAMP:${utc(alterado)}`, `LAST-MODIFIED:${utc(alterado)}`,
+      `SEQUENCE:${String(Math.floor(alterado.getTime() / 1000))}`, `DTSTART:${utc(inicio)}`, `SUMMARY:${escaparTexto(resumo)}`,
+      `DESCRIPTION:${escaparTexto(notas.join('\n'))}`, `STATUS:${e.provisorio ? 'TENTATIVE' : 'CONFIRMED'}`, 'TRANSP:TRANSPARENT')
+    if (!ENCERRADOS.has(e.status)) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Prazo em 1 dia', 'TRIGGER:-P1D', 'END:VALARM')
+    L.push('END:VEVENT')
+  }
+  L.push('END:VCALENDAR')
+  return `${L.map(dobrar).join('\r\n')}\r\n`
+}

@@ -482,3 +482,12 @@ As ameaças T5.2 (logout que falha aberto), T5.3 (sessão sequestrada vira posse
 | Achado de qualidade da empresa A visto por B; achado de plataforma visto por ADMIN_EMPRESA | RLS em `ops.qualidade_achados` (`has_permission(empresa_id,'relatorios','visualizar')`; `empresa_id` nulo só SUPERADMIN); resolver por função (P0002 para outra empresa) | `isolamento/ops_qualidade_achados`, `530_qualidade_auditoria` | implementado |
 | Vazamento na agregação: o worker lê todas as empresas como `vv_worker` e mistura dados antes do RLS | cada verificação de empresa usa só dados da própria empresa (feriados, fichas, eventos); allowlist de chaves do `detalhe` por código; nenhuma mensagem de erro ou texto livre no `detalhe` | `test_qualidade_job.py::test_detalhe_fora_da_allowlist_nao_e_gravado` | implementado |
 | Worker reabre achado resolvido | trigger `ops.achado_nao_reabre` (22023) | `530_qualidade_auditoria` | implementado |
+
+## T7 · Assinatura de calendário por link (Fase 13.3-a, 2026-12-08)
+
+| Ameaça | Controle | Teste | Estado |
+| --- | --- | --- | --- |
+| Token do calendário vazado (log, print, servidor do Google/Apple) | 32 bytes aleatórios, só o SHA-256 no banco, mostrado uma vez, rotação e revogação em um clique, `no-referrer`, caminho redigido (`(?i)/calendario/***`) no log da API e do Caddy, revogação após 90 dias sem uso | `calendario.spec.ts`, `calendario.e2e-spec.ts`, `540_calendario_assinaturas` | implementado (redação no Caddy sem ensaio local) |
+| Feed de A lido com token de B ou depois de perder acesso | token amarrado a empresa + pessoa; validade conferida no banco a cada pedido (cache só do .ics); triggers revogam ao desativar vínculo/usuário | `isolamento/priv_calendario_assinaturas`, e2e | implementado |
+| Dado sensível no calendário de terceiro | feed só com tipo, status, data e link; tipo TS sem campos sensíveis; teste de composição | `calendario.spec.ts` | implementado |
+| Contornar o MFA pelo link | step-up `calendario_assinatura` para criar/rotacionar; o token só lê | e2e | implementado |

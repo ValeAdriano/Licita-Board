@@ -31,6 +31,10 @@ const esquema = z.object({
         }),
       'TRUST_PROXY precisa ser false, loopback ou lista de IP/CIDR',
     ),
+  // URL pública do app (links do calendário assinado). Vazio = a primeira origem de CORS_ORIGINS.
+  APP_URL: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]).default(''),
+  // Limite do feed público do calendário assinado, por IP e por minuto.
+  CALENDARIO_LIMITE_MIN: z.coerce.number().int().min(1).max(10000).default(60),
   // Autocadastro (POST /auth/cadastro). Vazio = só em VV_ENV=dev; o banco também precisa estar com vv.cadastro='aberto'.
   CADASTRO_ABERTO: z.stringbool().optional(),
   // Conexões do pool com o banco por instância da API. O papel vv_api tem connection limit 30
@@ -68,6 +72,9 @@ const esquema = z.object({
   }
   if (c.TRUST_PROXY === 'loopback' || c.TRUST_PROXY === 'false') {
     ctx.addIssue({ code: 'custom', path: ['TRUST_PROXY'], message: 'fora de dev, TRUST_PROXY é o IP/CIDR do Caddy' });
+  }
+  if (c.APP_URL && !c.APP_URL.startsWith('https://')) {
+    ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'fora de dev, APP_URL só com https' });
   }
   // CAPTCHA e senha vazada não podem sumir por falta de configuração.
   if (!c.TURNSTILE_SECRET) {
