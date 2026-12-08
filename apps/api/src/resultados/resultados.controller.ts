@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { type Transaction, sql } from 'kysely';
 import { z } from 'zod';
 import { type RequisicaoVV, dadosDe, sessaoDe, validar } from '../auth/requisicao.js';
@@ -38,6 +38,12 @@ const docPosteriorSchema = z.object({
   recursoTerceiroId: z.uuid().nullable().optional(),
   observacao: z.string().trim().max(1000).nullable().optional(),
 }).strict();
+const filtroPropostasSchema = z.object({ status: z.enum(['pendente', 'confirmada', 'descartada']).optional() }).strict();
+const confirmarPropostaSchema = z.object({
+  tipo: z.enum(['resposta_administracao', 'intencao_recurso', 'razoes_recurso', 'contrarrazoes', 'regularizacao_fiscal_me_epp']),
+  data: z.iso.datetime({ offset: true }),
+  justificativa: z.string().trim().min(10).max(1000),
+}).strict();
 const habilitacaoApresentadaSchema = z.object({ dataAto: dia }).strict();
 const removerDocPosteriorSchema = z.object({ motivo: z.string().trim().min(5).max(500) }).strict();
 
@@ -55,6 +61,8 @@ interface ItemLinhaTempo {
   link: string | null;
   documento: { id: string; versaoId: string | null; nome: string; status: string | null } | null;
   refRota: string | null;
+  origemDado?: string; // 'manual' | 'pncp' (só nos registros)
+  confianca?: string | null;
 }
 
 // Resultados das disputas (spec fase-09). Só REGISTRO: o sistema nunca dá lance nem protocola (regra 17). Perder, ser inabilitada ou
@@ -147,7 +155,8 @@ export class ResultadosController {
                  'nome', coalesce(v.nome_original, d.descricao),
                  'status', coalesce(v.status_arquivo, s.status)
                ) else null end as documento,
-               case when dp.recurso_terceiro_id is not null then '/juridico' else null end as "refRota"
+               case when dp.recurso_terceiro_id is not null then '/juridico' else null end as "refRota",
+               dp.origem as "origemDado", dp.confianca
           from priv.documentos_posteriores dp
           left join priv.documentos d on d.id = dp.documento_id
           left join priv.documento_versoes v on v.id = dp.documento_versao_id
@@ -316,6 +325,57 @@ export class ResultadosController {
         ${d.concorrenteCnpj ?? null}, ${d.recursoTerceiroId ?? null}::uuid, ${d.observacao ?? null}
       ) as id`.execute(tx));
     return { id: r.rows[0]?.id };
+  }
+
+  // Propostas de evento geradas pelos atos do PNCP (13.3): nada vira evento sem a confirmação de quem tem agenda/editar.
+  @Permissao('agenda', 'visualizar')
+  @Get('empresas/:empresa/acompanhamentos/:id/propostas-agenda')
+  async propostasAtos(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Query() consulta: unknown) {
+    const f = validar(filtroPropostasSchema, consulta);
+    const r = await this.q(req, async (tx) => {
+      const ac = await sql`select 1 from priv.acompanhamentos where id = ${id}::uuid and empresa_id = ${empresa}::uuid and deleted_at is null`.execute(tx);
+      if (ac.rows.length === 0) return null;
+      return (await sql`
+        select p.id, p.status, p.tipo_evento as "tipoEvento", p.data_base::text as "dataBase", p.decidido_em as "decididoEm", p.agenda_evento_id as "eventoId",
+               dp.id as "documentoId", dp.tipo, dp.subtipo, dp.data_ato::text as "dataAto", dp.link_publico as "linkPublico", dp.confianca, dp.observacao
+          from priv.agenda_propostas p join priv.documentos_posteriores dp on dp.id = p.documento_posterior_id and dp.empresa_id = p.empresa_id
+         where p.acompanhamento_id = ${id}::uuid and p.empresa_id = ${empresa}::uuid and (${f.status ?? null}::text is null or p.status = ${f.status ?? null}::text)
+         order by dp.data_ato desc, p.created_at desc limit 200`.execute(tx)).rows;
+    });
+    if (!r) throw new NotFoundException();
+    return r;
+  }
+
+  // O select de checagem amarra a proposta ao :empresa e ao :id da rota (a função do banco só confere a empresa).
+  private async propostaDaRota(tx: Transaction<Database>, empresa: string, id: string, proposta: string): Promise<{ dataBase: string }> {
+    const ok = await sql<{ dataBase: string }>`select data_base::text as "dataBase" from priv.agenda_propostas where id = ${proposta}::uuid and empresa_id = ${empresa}::uuid and acompanhamento_id = ${id}::uuid`.execute(tx);
+    if (!ok.rows[0]) throw new NotFoundException();
+    return ok.rows[0];
+  }
+
+  @Permissao('agenda', 'editar')
+  @Post('empresas/:empresa/acompanhamentos/:id/propostas-agenda/:proposta/confirmar')
+  @HttpCode(200)
+  async confirmarProposta(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Param('proposta', new ParseUUIDPipe()) proposta: string, @Body() corpo: unknown) {
+    const d = validar(confirmarPropostaSchema, corpo);
+    const r = await this.q(req, async (tx) => {
+      const { dataBase } = await this.propostaDaRota(tx, empresa, id, proposta);
+      // Data-limite não pode ser anterior ao ato publicado nem passar de 2 anos à frente.
+      const t = new Date(d.data).getTime();
+      if (t < new Date(`${dataBase}T00:00:00Z`).getTime() || t > Date.now() + 2 * 366 * 86_400_000) throw new BadRequestException('Data-limite fora do intervalo permitido.');
+      return sql<{ id: string }>`select priv.confirmar_proposta_agenda(${empresa}::uuid, ${proposta}::uuid, ${d.tipo}, ${d.data}::timestamptz, ${d.justificativa}) as id`.execute(tx);
+    });
+    return { eventoId: r.rows[0]?.id };
+  }
+
+  @Permissao('agenda', 'editar')
+  @Post('empresas/:empresa/acompanhamentos/:id/propostas-agenda/:proposta/descartar')
+  @HttpCode(204)
+  async descartarProposta(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Param('proposta', new ParseUUIDPipe()) proposta: string) {
+    await this.q(req, async (tx) => {
+      await this.propostaDaRota(tx, empresa, id, proposta);
+      await sql`select priv.descartar_proposta_agenda(${empresa}::uuid, ${proposta}::uuid)`.execute(tx);
+    });
   }
 
   @Permissao('agenda', 'editar')

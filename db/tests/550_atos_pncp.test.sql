@@ -1,7 +1,7 @@
 -- Fase 13 · 13.5-b2: gravação idempotente de atos do PNCP, propostas de agenda (CA-3, CA-4, CA-5, CA-6).
 begin;
 set local search_path = tap;
-select plan(33);
+select plan(34);
 
 select tests.criar_empresas_ab();
 select tests.criar_usuario('so_ver');
@@ -86,6 +86,10 @@ update priv.documentos_posteriores set deleted_at = now(), removido_por = tests.
 select tests.autenticar_como('usuario_a');
 select is(tests.leitura($$ select 1 from priv.agenda_propostas where empresa_id = tests.empresa_id('A') $$), 0::bigint, 'proposta de documento removido some');
 select tests.sair();
+
+-- link de ato do PNCP só em domínio pncp.gov.br
+select throws_ok($$ update priv.documentos_posteriores set link_publico = 'https://evil.example.com/x' where origem = 'pncp' and empresa_id = tests.empresa_id('A') $$,
+  '23514', null, 'link de origem pncp fora do domínio é recusado');
 
 select * from finish();
 rollback;

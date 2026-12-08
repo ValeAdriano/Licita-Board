@@ -1,5 +1,6 @@
 import { Checklist } from '../features/documentos/Checklist'
 import { DocumentosPosteriores } from '../features/resultados/DocumentosPosteriores'
+import { PropostasPncp } from '../features/resultados/PropostasPncp'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { chamar } from '../api/cliente'
@@ -71,7 +72,8 @@ export default function Acompanhamento() {
       />
       {busca.get('aba') === 'documentos' && pode('documentos', 'visualizar') ? (
         <Checklist key={`${empresaId}/${id}`} empresaId={empresaId} acompanhamentoId={id} podeEditar={pode('documentos', 'editar')} />
-      ) : busca.get('aba') === 'pos-disputa' ? (
+      ) : busca.get('aba') === 'pos-disputa' ? (<>
+        {pode('agenda', 'visualizar') ? <PropostasPncp key={`${empresaId}/${id}/pncp`} empresaId={empresaId} acompanhamentoId={id} podeEditar={podeEditar} /> : null}
         <DocumentosPosteriores
           key={`${empresaId}/${id}/pos`}
           empresaId={empresaId}
@@ -80,7 +82,7 @@ export default function Acompanhamento() {
           podeEditar={podeEditar}
           aoIrParaAcompanhamento={() => setBusca(anterior => { const nova = new URLSearchParams(anterior); nova.set('aba', 'acompanhamento'); return nova })}
         />
-      ) : <>
+      </>) : <>
       {d.aberturaReconfirmar ? <Aviso tipo="atencao" texto="A retificação mudou datas do edital: a abertura confirmada pode não valer mais. Reconfirme a data de abertura abaixo (os prazos calculados dependem dela)." /> : null}
       {d.editalVersaoAtual > d.editalVersaoVista ? <RetificacaoAviso empresaId={empresaId} d={d} podeEditar={podeEditar} aoMudar={mudou} /> : null}
       {recalculando ? <Aviso tipo="info" texto="Recalculando os prazos… eles aparecem em instantes." /> : null}

@@ -57,6 +57,13 @@ export class TarefasController {
           out.push({ id: `retificado:${r.id}`, modulo: 'agenda', nivel: 'atencao', titulo: `Edital retificado · ${r.orgao}`, detalhe: 'Confira as mudanças e a data de abertura', quando: null, link: `/agenda/acompanhamentos/${r.id}` });
         }
       }
+      if (await pode('agenda')) {
+        const n = (await sql<{ n: number }>`
+          select count(*)::int as n from priv.agenda_propostas p join priv.acompanhamentos a on a.id = p.acompanhamento_id
+           where p.empresa_id = ${e}::uuid and p.status = 'pendente' and p.deleted_at is null and a.deleted_at is null
+             and exists (select 1 from priv.documentos_posteriores d where d.id = p.documento_posterior_id and d.empresa_id = p.empresa_id and d.deleted_at is null)`.execute(tx)).rows[0]?.n ?? 0;
+        if (n > 0) out.push({ id: 'atos-pncp', modulo: 'agenda', nivel: 'atencao', titulo: `${String(n)} ato(s) publicado(s) no PNCP aguardam confirmação`, detalhe: 'Confirme ou descarte para criar o prazo na agenda', quando: null, link: '/agenda' });
+      }
       if (await pode('juridico', 'aprovar_peca')) {
         for (const r of (await sql<{ id: string; titulo: string }>`select id::text, titulo from priv.pecas where empresa_id = ${e}::uuid and status = 'revisao' order by created_at limit 8`.execute(tx)).rows) {
           out.push({ id: `aprovar:${r.id}`, modulo: 'juridico', nivel: 'atencao', titulo: `Aprovar peça: ${r.titulo}`, detalhe: 'Aguardando revisão e aprovação jurídica', quando: null, link: `/juridico/pecas/${r.id}` });

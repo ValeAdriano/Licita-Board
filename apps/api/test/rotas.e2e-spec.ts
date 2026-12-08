@@ -96,6 +96,13 @@ describe('cobertura de rotas', () => {
     ]));
   });
 
+  it('registra as rotas dos atos do PNCP', () => {
+    expect(rotasRegistradas()).toEqual(expect.arrayContaining([
+      'GET /empresas/:empresa/acompanhamentos/:id/propostas-agenda', 'POST /empresas/:empresa/acompanhamentos/:id/propostas-agenda/:proposta/confirmar',
+      'POST /empresas/:empresa/acompanhamentos/:id/propostas-agenda/:proposta/descartar',
+    ]));
+  });
+
   it('registra as rotas da auditoria de qualidade', () => {
     expect(rotasRegistradas()).toEqual(expect.arrayContaining([
       'GET /empresas/:empresa/qualidade/achados', 'POST /empresas/:empresa/qualidade/achados/:id/resolver',

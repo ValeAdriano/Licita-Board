@@ -229,7 +229,7 @@ Adriano aprovou a spec com as recomendações: 1 (a) ordem 13.6 → 13.5 → 13.
 | 13.6-b | 13.6 | `ops.qualidade_rodadas`/`ops.qualidade_achados`, RLS, job diário, pgTAP + A x B (**pronto em 2026-12-08**, Q-49; 6 de 9 verificações) | alto | sim |
 | 13.6-c | 13.6 | API + telas (plataforma e Início) + e2e A x B (**pronto em 2026-12-08**, Q-50) | médio | não |
 | 13.5-a | 13.5 | Ficha da API do PNCP para atos pós-disputa (o que vem estruturado) e fixtures gravadas | alto | não |
-| 13.5-b | 13.5 | Coletor de atos → documentos posteriores + evento proposto; pytest com banco + e2e | alto | talvez (`origem`) |
+| 13.5-b | 13.5 | Coletor de atos → documentos posteriores + evento proposto; pytest com banco + e2e (**pronto em 2026-12-08**, Q-54) | alto | sim |
 | 13.3-a | 13.3 | Assinatura `.ics` por pessoa com token revogável (**pronto em 2026-12-08**, Q-52) | médio | sim |
 | 13.3-b | 13.3 | WhatsApp (só após pergunta 2) | alto | sim |
 | 13.1-x | 13.1 | Uma ficha de termos por portal; depois um conector por portal | alto | conforme o portal |

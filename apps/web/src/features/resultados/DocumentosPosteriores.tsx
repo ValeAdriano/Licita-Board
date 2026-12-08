@@ -21,6 +21,8 @@ export interface ItemLinhaTempo {
   link: string | null
   documento: { id: string; versaoId: string | null; nome: string; status: string | null } | null
   refRota: string | null
+  origemDado?: 'manual' | 'pncp'
+  confianca?: 'certa' | 'provavel' | null
 }
 
 export interface RespostaDocumentosPosteriores {
@@ -403,6 +405,8 @@ export function DocumentosPosteriores({
                   <Etiqueta cor="cinza">{ROTULO_TIPO[item.tipo] ?? item.tipo}</Etiqueta>
                   {item.subtipo ? <Etiqueta cor="cinza">{item.subtipo}</Etiqueta> : null}
                   <Etiqueta cor="marca">{ROTULO_ORIGEM[item.origem] ?? item.origem}</Etiqueta>
+                  {item.origemDado === 'pncp' ? <Etiqueta cor="marca">PNCP</Etiqueta> : null}
+                  {item.origemDado === 'pncp' && item.confianca === 'provavel' ? <Etiqueta cor="aviso">provável</Etiqueta> : null}
                 </div>
                 <Legenda>Data do ato: {formatarDia(item.dataAto)}</Legenda>
               </div>
