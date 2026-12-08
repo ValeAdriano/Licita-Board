@@ -7,6 +7,7 @@ import { ContextoService } from '../db/contexto.service.js';
 import type { Database } from '../db/db.module.js';
 import { S3Servico } from '../documentos/s3.service.js';
 import { compararVersoes } from './diff.js';
+import { classificarPlataforma } from './plataformas.js';
 
 const POR_PAGINA = 30;
 const listaSchema = z.object({
@@ -208,6 +209,21 @@ export class PesquisaController {
       const ok = (await sql<{ s: boolean }>`select core.is_superadmin() as s`.execute(tx)).rows[0]?.s;
       if (!ok) throw new ForbiddenException();
       return fn(tx);
+    });
+  }
+
+  // Editais coletados nos últimos 30 dias por plataforma de disputa (host de link_portal = linkSistemaOrigem do PNCP).
+  @Get('plataforma/pesquisa/plataformas')
+  plataformas(@Req() req: RequisicaoVV) {
+    return this.soSuperadmin(req, async (tx) => {
+      const linhas = (await sql<{ host: string | null; n: number }>`
+        select substring(lower(link_portal) from '^https://([^/:?#]+)') as host, count(*)::int as n
+          from pub.editais where primeira_coleta_em > now() - interval '30 days' group by 1`.execute(tx)).rows;
+      const soma = new Map<string, number>();
+      for (const l of linhas) { const k = classificarPlataforma(l.host); soma.set(k, (soma.get(k) ?? 0) + l.n); }
+      const total = [...soma.values()].reduce((a, b) => a + b, 0);
+      return [...soma].map(([plataforma, editais]) => ({ plataforma, editais, percentual: Math.round((editais / total) * 1000) / 10 }))
+        .sort((a, b) => b.editais - a.editais || a.plataforma.localeCompare(b.plataforma));
     });
   }
 

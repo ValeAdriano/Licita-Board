@@ -139,8 +139,11 @@ describe('A x B: documentos, atestados e pesquisa de editais', () => {
 
   it('plataforma: cobertura, amostra e apuração só do SUPERADMIN; estado das fontes só com permissão', async () => {
     await http().get('/plataforma/pesquisa/cobertura').set(bearer(a)).expect(403);
+    await http().get('/plataforma/pesquisa/plataformas').set(bearer(a)).expect(403);
     await http().post('/plataforma/pesquisa/amostra').set(bearer(a)).send({ mes: '2026-11-01', itens: [{ referencia: 'x-1', uf: 'PR' }] }).expect(403);
     await http().post('/plataforma/pesquisa/cobertura/apurar').set(bearer(a)).send({ mes: '2026-11-01' }).expect(403);
+    const dist = (await http().get('/plataforma/pesquisa/plataformas').set(bearer(sup)).expect(200)).body as { plataforma: string; editais: number; percentual: number }[];
+    expect(Array.isArray(dist)).toBe(true);
     const painel = (await http().get('/plataforma/pesquisa/cobertura').set(bearer(sup)).expect(200)).body as { amostraMedida: boolean };
     expect(painel.amostraMedida).toBe(false); // sem amostra: "não medida", nunca 100%
     await http().get('/pesquisa/estado').set(bearer(a)).expect(200);

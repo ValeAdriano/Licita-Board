@@ -1,6 +1,7 @@
 import { Aviso, Etiqueta } from '../../ui'
 import { useGet } from '../acesso/useGet'
 import { quando } from './formato'
+import { PorPlataforma } from './PorPlataforma'
 
 interface Fonte { id: string; slug: string; nome: string; status: string; ativa: boolean; falhasConsecutivas: number; ultimoSucessoEm: string | null; ultimaPesquisaEm: string | null; ultimoResultado: string | null; horarios: string[]; checagensOk7d: number; checagensFalha7d: number }
 interface Exec { id: string; fonte: string; tipo: string; status: string; agendadaPara: string; iniciadaEm: string | null; concluidaEm: string | null; processosEncontrados: number; editaisNovos: number; editaisAtualizados: number; itensPendentes: number; erroTipo: string | null }
@@ -79,6 +80,7 @@ export function Cobertura() {
           </div>
         ))}
       </div>
+      <PorPlataforma />
     </div>
   )
 }
