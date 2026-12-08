@@ -14,6 +14,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlparse
 
 _EXPLICITOS = {
     26: "homologacao",
@@ -24,6 +25,7 @@ _EXPLICITOS = {
     17: "empenho",
 }
 _PEDIDO = "publicado no PNCP"
+_MALFORMADO = (KeyError, ValueError, TypeError, AttributeError)
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,16 @@ def _data(s: str) -> dt.date:
     return dt.date.fromisoformat(s[:10])
 
 
+def _link(u: Any) -> str | None:
+    try:
+        p = urlparse(str(u or ""))
+        host = p.hostname or ""
+    except ValueError:
+        return None
+    ok = p.scheme == "https" and (host == "pncp.gov.br" or host.endswith(".pncp.gov.br"))
+    return str(u) if ok else None
+
+
 def _hash(*partes: Any) -> str:
     return hashlib.sha256(json.dumps(partes, default=str, ensure_ascii=False).encode()).hexdigest()
 
@@ -74,7 +86,9 @@ def _por_titulo(titulo: str) -> list[tuple[str, str | None, str | None]]:
             return [("decisao", "recurso", None)]
         return [("outro", None, _PEDIDO)]
     if "ESCLARECIMENTO" in t:
-        return [("decisao", "esclarecimento", None)]
+        if "RESPOSTA" in t or "DECISAO" in t:
+            return [("decisao", "esclarecimento", None)]
+        return [("outro", None, _PEDIDO)]
     achados: list[tuple[str, str | None, str | None]] = [
         (k, None, None)
         for k, p in (("homologacao", "HOMOLOGA"), ("adjudicacao", "ADJUDICA"))
@@ -84,6 +98,18 @@ def _por_titulo(titulo: str) -> list[tuple[str, str | None, str | None]]:
 
 
 def classificar_arquivo(doc: dict[str, Any], numero_controle_compra: str) -> list[AtoPncp]:
+    """Atos de um arquivo; [] se não é ato ou se o registro é malformado.
+
+    Um arquivo que gera mais de um ato (homologação e adjudicação): o primeiro mantém o id_externo
+    `doc:{compra}:{seq}` e os seguintes ganham o sufixo `:{tipo}` (unique por acompanhamento).
+    """
+    try:
+        return _classificar_arquivo(doc, numero_controle_compra)
+    except _MALFORMADO:
+        return []
+
+
+def _classificar_arquivo(doc: dict[str, Any], numero_controle_compra: str) -> list[AtoPncp]:
     tid = doc.get("tipoDocumentoId")
     if tid in _EXPLICITOS:
         itens: list[tuple[str, str | None, str | None]] = [(_EXPLICITOS[tid], None, None)]
@@ -95,22 +121,30 @@ def classificar_arquivo(doc: dict[str, Any], numero_controle_compra: str) -> lis
         return []
     retirado = doc.get("statusAtivo") is False
     data = _data(str(doc["dataPublicacaoPncp"]))
-    link = doc.get("url") or doc.get("uri")
+    link = _link(doc.get("url") or doc.get("uri"))
     titulo = _norm(str(doc.get("titulo") or ""))
     out = []
-    for tipo, sub, obs0 in itens:
+    base = f"doc:{numero_controle_compra}:{doc['sequencialDocumento']}"
+    for n, (tipo, sub, obs0) in enumerate(itens):
         obs = (f"{obs0}; " if obs0 else "") + "retirado no PNCP" if retirado else obs0
         out.append(
             AtoPncp(
                 tipo, sub, data, None, link, obs, confianca,
-                f"doc:{numero_controle_compra}:{doc['sequencialDocumento']}",
+                base if n == 0 else f"{base}:{tipo}",
                 _hash(tipo, sub, data, link, titulo, retirado),
             )
         )  # fmt: skip
     return out
 
 
-def ato_de_ata(ata: dict[str, Any]) -> AtoPncp:
+def ato_de_ata(ata: dict[str, Any]) -> AtoPncp | None:
+    try:
+        return _ato_de_ata(ata)
+    except _MALFORMADO:
+        return None
+
+
+def _ato_de_ata(ata: dict[str, Any]) -> AtoPncp:
     numero = str(ata.get("numeroAtaRegistroPreco") or "") or None
     data = _data(str(ata.get("dataAssinatura") or ata["dataPublicacaoPncp"]))
     cancelada = bool(ata.get("cancelado"))
@@ -123,10 +157,17 @@ def ato_de_ata(ata: dict[str, Any]) -> AtoPncp:
 
 
 def ato_de_contrato(c: dict[str, Any], cnpj_orgao_compra: str) -> AtoPncp | None:
-    """None para adesão (outro órgão) e fornecedor PF."""
+    """None para adesão (outro órgão), fornecedor que não seja PJ e registro malformado."""
+    try:
+        return _ato_de_contrato(c, cnpj_orgao_compra)
+    except _MALFORMADO:
+        return None
+
+
+def _ato_de_contrato(c: dict[str, Any], cnpj_orgao_compra: str) -> AtoPncp | None:
     if (c.get("orgaoEntidade") or {}).get("cnpj") != cnpj_orgao_compra or c.get(
         "tipoPessoa"
-    ) == "PF":
+    ) != "PJ":
         return None
     tipo = (
         "empenho"
@@ -146,5 +187,7 @@ def casa_manual(ato: AtoPncp, m: Manual) -> bool:
     """Mesmo tipo/subtipo e (número normalizado igual ou data igual); sem tolerância de dias."""
     if (ato.tipo, ato.subtipo) != (m.tipo, m.subtipo):
         return False
-    n = _numero(ato.numero)
-    return (bool(n) and n == _numero(m.numero)) or ato.data_ato == m.data_ato
+    a, b = _numero(ato.numero), _numero(m.numero)
+    if a and b:
+        return a == b
+    return ato.data_ato == m.data_ato

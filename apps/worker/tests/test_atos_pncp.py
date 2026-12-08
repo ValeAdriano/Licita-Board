@@ -35,11 +35,12 @@ def test_fixture_municipio_ca1() -> None:
     assert ("decisao", "impugnacao", "5") in por
     assert ("outro", None, "3") in por and ("outro", None, "4") in por  # pedidos de terceiro
     assert ("outro", None, "6") in por  # termo de julgamento
-    assert ("homologacao", None, "7") in por and ("adjudicacao", None, "7") in por
+    assert ("homologacao", None, "7") in por and ("adjudicacao", None, "adjudicacao") in por
     assert not any(x.id_externo.endswith(":2") for x in atos)  # edital fora
     pedido = next(x for x in atos if x.id_externo.endswith(":3"))
     assert pedido.observacao == "publicado no PNCP" and pedido.confianca == "provavel"
-    h = [x for x in atos if x.id_externo.endswith(":7")]
+    h = [x for x in atos if x.id_externo.startswith(f"doc:{COMPRA}:7")]
+    assert [x.id_externo for x in h] == [f"doc:{COMPRA}:7", f"doc:{COMPRA}:7:adjudicacao"]
     assert len({x.link_publico for x in h}) == 1 and h[0].data_ato == dt.date(2026, 5, 13)
     assert h[0].id_externo == f"doc:{COMPRA}:7"
 
@@ -65,7 +66,8 @@ def test_titulos() -> None:
     assert c("Decisão do Recurso") == [("decisao", "recurso")]
     assert c("Recurso Administrativo ACME") == [("outro", None)]
     assert c("Contrarrazões ACME") == [("outro", None)]
-    assert c("Esclarecimento 01") == [("decisao", "esclarecimento")]
+    assert c("Esclarecimento 01") == [("outro", None)]
+    assert c("Resposta a esclarecimento 01") == [("decisao", "esclarecimento")]
     assert c("Homologação") == [("homologacao", None)]
     assert c("Adjudicação") == [("adjudicacao", None)]
     assert c("Foto da fachada") == [("outro", None)]
@@ -85,6 +87,7 @@ def test_retirado_e_hash() -> None:
 def test_ata_e_contratos_ca2() -> None:
     ata = _j("atas_33663683000116_2024_1446.json")["data"][0]
     x = a.ato_de_ata(ata)
+    assert x is not None
     assert (x.tipo, x.numero, x.data_ato, x.confianca) == (
         "ata_registro_precos",
         "00031",
@@ -92,7 +95,7 @@ def test_ata_e_contratos_ca2() -> None:
         "certa",
     )
     assert x.id_externo == "ata:33663683000116-1-001446/2024-000001"
-    assert a.ato_de_ata(ata | {"cancelado": True}).observacao == "cancelada no PNCP"
+    assert (a.ato_de_ata(ata | {"cancelado": True}) or x).observacao == "cancelada no PNCP"
 
     cs = _j("contratos_33663683000116_2024_1446.json")["data"]
     r = [a.ato_de_contrato(c, "33663683000116") for c in cs]
@@ -116,3 +119,39 @@ def test_casamento_manual() -> None:
     assert not a.casa_manual(x, a.Manual("contrato", None, None, dt.date(2024, 5, 2)))
     ata = a.ato_de_ata(_j("atas_33663683000116_2024_1446.json")["data"][0])
     assert a.casa_manual(ata, a.Manual("ata_registro_precos", None, "31", dt.date(2020, 1, 1)))
+
+
+def test_link_so_pncp_https() -> None:
+    def link(u: str) -> str | None:
+        return a.classificar_arquivo(_doc(26, "t", url=u), COMPRA)[0].link_publico
+
+    assert link("https://pncp.gov.br/x") and link("https://www.pncp.gov.br/x")
+    assert link("http://pncp.gov.br/x") is None
+    assert link("https://evil.com/pncp.gov.br") is None
+    assert link("https://pncp.gov.br.evil.com/x") is None
+    assert link("https://[::1") is None
+
+
+def test_fornecedor_so_pj() -> None:
+    c = _j("contratos_10882594000165_2024_537.json")["data"][0]
+    assert a.ato_de_contrato(c, "10882594000165") is not None
+    for v in ("PE", None, ""):
+        assert a.ato_de_contrato(c | {"tipoPessoa": v}, "10882594000165") is None
+    assert (
+        a.ato_de_contrato({k: v for k, v in c.items() if k != "tipoPessoa"}, "10882594000165")
+        is None
+    )
+
+
+def test_casa_manual_numeros_divergentes() -> None:
+    ata = a.ato_de_ata(_j("atas_33663683000116_2024_1446.json")["data"][0])
+    assert ata is not None
+    assert not a.casa_manual(ata, a.Manual("ata_registro_precos", None, "99", ata.data_ato))
+    assert a.casa_manual(ata, a.Manual("ata_registro_precos", None, None, ata.data_ato))
+
+
+def test_malformado_nao_levanta() -> None:
+    assert a.classificar_arquivo({"tipoDocumentoId": 26}, COMPRA) == []
+    assert a.classificar_arquivo(_doc(26, "t", dataPublicacaoPncp="xx"), COMPRA) == []
+    assert a.ato_de_ata({}) is None
+    assert a.ato_de_contrato({"orgaoEntidade": {"cnpj": "1"}, "tipoPessoa": "PJ"}, "1") is None
