@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     healthcheck_url: str = ""
     # Fila (ADR-014): o consumidor só roda com fila_ativa (compose de dev/prod); testes não.
     fila_ativa: bool = False
+    # Auditoria diária de qualidade dos dados (Fase 13, §3): desligada por padrão; VV_QUALIDADE_ATIVA=true agenda o job. Rollback: desligar.
+    qualidade_ativa: bool = False
     # E-mail transacional por SMTP (Mailpit em dev; Resend/SES via SMTP em prod, spec decisão 3).
     smtp_host: str = "localhost"
     smtp_port: int = 1025

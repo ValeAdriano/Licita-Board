@@ -1,0 +1,130 @@
+"""Job de auditoria de qualidade com banco (VV_ADMIN_URL_TEST): CA-2 (prazo_divergente) e CA-4 (rodada repetida não duplica)."""
+
+import os
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+import psycopg
+import pytest
+
+from tests.test_coleta import _admin, _n
+from worker.agenda import calcular_acompanhamento
+from worker.qualidade import ALLOWLIST, _gravar, auditar
+from worker.rules.qualidade import Achado
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("VV_ADMIN_URL_TEST"), reason="sem banco de teste"
+)
+AGORA = datetime(2026, 11, 5, 12, 0, tzinfo=UTC)
+FERIADO = "2026-12-11"  # 3º dia útil antes da abertura de 16/12: feriado novo empurra o limite
+
+
+@pytest.fixture
+def cena() -> Any:
+    assert _admin("select current_database()")[0][0] != "vv"
+    emp = str(uuid.uuid4())
+    _admin(
+        "insert into core.empresas (id, razao_social, cnpj) values (%s, 'Qualidade Teste', '49012345000154')",
+        emp,
+    )
+    fonte = _admin("select id from ops.fontes where slug = 'pncp'")[0][0]
+    org = _admin(
+        "insert into pub.orgaos (cnpj, razao_social, uf, codigo_ibge) values (%s, 'Órgão', 'PR', '4106902') returning id",
+        f"{uuid.uuid4().int % 10**14:014d}",
+    )[0][0]
+    ed = _admin(
+        "insert into pub.editais (fonte_id, id_externo, orgao_id, objeto, hash_conteudo) values (%s, %s, %s, 'x', repeat('a', 64)) returning id",
+        fonte,
+        f"QL-{uuid.uuid4()}",
+        org,
+    )[0][0]
+    ac = _admin(
+        "insert into priv.acompanhamentos (empresa_id, edital_id, data_abertura, abertura_confirmada) values (%s, %s, %s, true) returning id",
+        emp,
+        ed,
+        datetime(2026, 12, 16, 10, 0, tzinfo=UTC),
+    )[0][0]
+    conn = psycopg.connect(os.environ["VV_ADMIN_URL_TEST"])
+    conn.execute("set role vv_worker")
+    conn.commit()
+    yield conn, emp, str(ac)
+    conn.close()
+    _admin("delete from ops.qualidade_achados")
+    _admin("delete from ops.qualidade_rodadas")
+    _admin("delete from pub.feriados where data = %s", FERIADO)
+    _admin("alter table priv.agenda_evento_historico disable trigger agenda_historico_imutavel")
+    _admin("delete from priv.agenda_evento_historico")
+    _admin("delete from priv.agenda_eventos")
+    _admin("delete from priv.acompanhamentos")
+    _admin("alter table priv.agenda_evento_historico enable trigger agenda_historico_imutavel")
+    _admin("alter table core.empresas disable trigger user")
+    _admin("delete from core.empresas where id = %s", emp)
+    _admin("alter table core.empresas enable trigger user")
+
+
+def _abertos(emp: str, codigo: str) -> int:
+    return _n(
+        f"select count(*) from ops.qualidade_achados where empresa_id = '{emp}' and codigo = '{codigo}' and resolvido_em is null"
+    )
+
+
+def test_prazo_calculado_e_depois_feriado_novo_gera_achado_ca2(cena: Any) -> None:
+    conn, emp, ac = cena
+    assert calcular_acompanhamento(conn, ac, AGORA) > 0
+    auditar(conn, AGORA)
+    assert _abertos(emp, "prazo_divergente") == 0  # caso limpo: nada acusado
+    _admin(
+        "insert into pub.feriados (data, nome, tipo, abrangencia, origem) values (%s, 'Feriado novo', 'feriado', 'nacional', 'manual')",
+        FERIADO,
+    )
+    auditar(conn, AGORA)
+    assert _abertos(emp, "prazo_divergente") >= 1
+    detalhe = _admin(
+        "select detalhe from ops.qualidade_achados where empresa_id = %s and codigo = 'prazo_divergente'",
+        emp,
+    )[0][0]
+    assert set(detalhe) == ALLOWLIST["prazo_divergente"]  # só datas, nada de texto livre
+
+
+def test_rodada_repetida_nao_duplica_achado_aberto_ca4(cena: Any) -> None:
+    conn, emp, ac = cena
+    calcular_acompanhamento(conn, ac, AGORA)
+    _admin(
+        "insert into pub.feriados (data, nome, tipo, abrangencia, origem) values (%s, 'Feriado novo', 'feriado', 'nacional', 'manual')",
+        FERIADO,
+    )
+    auditar(conn, AGORA)
+    n = _abertos(emp, "prazo_divergente")
+    assert n >= 1
+    auditar(conn, AGORA)
+    assert _abertos(emp, "prazo_divergente") == n
+    assert _n(f"select count(*) from ops.qualidade_achados where empresa_id = '{emp}'") == n
+    # a causa some (feriado removido): o achado se resolve sozinho, sem resolvido_por
+    _admin("delete from pub.feriados where data = %s", FERIADO)
+    auditar(conn, AGORA)
+    assert _abertos(emp, "prazo_divergente") == 0
+    assert _n("select count(*) from ops.qualidade_achados where resolvido_por is not null") == 0
+
+
+def test_detalhe_fora_da_allowlist_nao_e_gravado(cena: Any) -> None:
+    conn, emp, _ = cena
+    rodada = conn.execute(
+        "insert into ops.qualidade_rodadas (versao_regras) values ('t') returning id"
+    ).fetchone()
+    assert rodada is not None
+    _gravar(
+        conn,
+        rodada[0],
+        Achado(
+            "ficha_desatualizada",
+            "media",
+            emp,
+            "priv.fichas_tecnicas",
+            "x1",
+            {"motivo": "vencida", "nome": "Fulano"},
+        ),
+    )
+    conn.commit()
+    d = _admin("select detalhe from ops.qualidade_achados where registro_id = 'x1'")[0][0]
+    assert d == {"motivo": "vencida"}

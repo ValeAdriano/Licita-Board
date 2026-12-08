@@ -474,3 +474,11 @@ As ameaças T5.2 (logout que falha aberto), T5.3 (sessão sequestrada vira posse
 | Cadastro aberto: gasto da chave global de IA por estranhos | `worker.VV_ANTHROPIC_API_KEY` vazia | não definir enquanto o cadastro estiver aberto |
 | Cadastro aberto: muitas contas esgotam a fila comum e podem bloquear o acesso ao PNCP | limite por IP e por empresa/usuário | teto global de cadastros/dia e de coletas/hora |
 | Pré-sequestro: alguém cadastra o e-mail de outra pessoa (e a resposta revela e-mail/CNPJ já existentes) | nenhum | verificar o e-mail antes de ativar a conta (exige SMTP) |
+
+## T1.2 · Auditoria de qualidade (Fase 13.6, 2026-12-08)
+
+| Ameaça | Controle | Teste | Estado |
+| --- | --- | --- | --- |
+| Achado de qualidade da empresa A visto por B; achado de plataforma visto por ADMIN_EMPRESA | RLS em `ops.qualidade_achados` (`has_permission(empresa_id,'relatorios','visualizar')`; `empresa_id` nulo só SUPERADMIN); resolver por função (P0002 para outra empresa) | `isolamento/ops_qualidade_achados`, `530_qualidade_auditoria` | implementado |
+| Vazamento na agregação: o worker lê todas as empresas como `vv_worker` e mistura dados antes do RLS | cada verificação de empresa usa só dados da própria empresa (feriados, fichas, eventos); allowlist de chaves do `detalhe` por código; nenhuma mensagem de erro ou texto livre no `detalhe` | `test_qualidade_job.py::test_detalhe_fora_da_allowlist_nao_e_gravado` | implementado |
+| Worker reabre achado resolvido | trigger `ops.achado_nao_reabre` (22023) | `530_qualidade_auditoria` | implementado |

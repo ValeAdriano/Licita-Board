@@ -138,7 +138,7 @@ Adriano aprovou a spec com as recomendações: 1 (a) ordem 13.6 → 13.5 → 13.
 | Item | Bloco | Conteúdo | Tier | Migration |
 | --- | --- | --- | --- | --- |
 | 13.6-a | 13.6 | `rules/qualidade.py` com as verificações de §3.1 e testes primeiro (**pronto em 2026-12-07**, Q-48) | médio | não |
-| 13.6-b | 13.6 | `ops.qualidade_rodadas`/`ops.qualidade_achados`, RLS, job diário, pgTAP + A x B | alto | sim |
+| 13.6-b | 13.6 | `ops.qualidade_rodadas`/`ops.qualidade_achados`, RLS, job diário, pgTAP + A x B (**pronto em 2026-12-08**, Q-49; 6 de 9 verificações) | alto | sim |
 | 13.6-c | 13.6 | API + telas (plataforma e Início) + e2e A x B | médio | não |
 | 13.5-a | 13.5 | Ficha da API do PNCP para atos pós-disputa (o que vem estruturado) e fixtures gravadas | alto | não |
 | 13.5-b | 13.5 | Coletor de atos → documentos posteriores + evento proposto; pytest com banco + e2e | alto | talvez (`origem`) |

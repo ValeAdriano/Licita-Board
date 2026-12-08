@@ -47,6 +47,8 @@ from worker.pesquisa.texto import Tesseract
 from worker.preco import calcular_precificacao
 from worker.proposta import Gravador, gerar_proposta, hoje_local
 from worker.push import REDE, TTL_SEGUNDOS, EnviadorPush, Inscricao, carga_generica
+from worker.qualidade import auditar as auditar_qualidade
+from worker.qualidade import enfileirar as enfileirar_qualidade
 from worker.recurso import ler as ler_recurso_terceiro
 from worker.relatorio_diario import coletar as coletar_relatorio
 from worker.relatorio_diario import compor as compor_relatorio
@@ -114,6 +116,7 @@ class Handlers:
             "sugerir_pecas": self.sugerir_pecas,
             "validar_tese": self.validar_tese,
             "relatorio_diario": self.relatorio_diario,
+            "auditoria_qualidade": self.auditoria_qualidade,
             "coletar_resultados_edital": self.coletar_resultados_edital,
         }
         # Sem chave VAPID o push fica desligado: o job espera na fila, sem tentativa gasta.
@@ -299,6 +302,11 @@ class Handlers:
     def validar_tese(self, conn: psycopg.Connection[Any], job: Job) -> None:
         # Confere as citações da tese contra a base verificada (sem IA); a empresa do job é a dona da tese (T2).
         conferir_tese(conn, str(job["payload"]["tese_id"]), job.get("empresa_id"))
+
+    def auditoria_qualidade(self, conn: psycopg.Connection[Any], job: Job) -> None:
+        if job.get("empresa_id") is not None:  # a auditoria é global: job com empresa é erro
+            raise ErroPermanente("auditoria_qualidade não tem empresa")
+        auditar_qualidade(conn)
 
     def relatorio_diario(self, conn: psycopg.Connection[Any], job: Job) -> None:
         # Só o id da assinatura vem no payload; ela precisa ser da empresa do job, estar ativa e a pessoa ainda ter vínculo (T2).
@@ -597,6 +605,8 @@ def consumir(
                                     agora.astimezone(FUSO).hour >= 7
                                 ):  # relatório diário: depois das 7h de Brasília
                                     enfileirar_relatorios(conn, agora.astimezone(FUSO).date())
+                                if settings.qualidade_ativa:  # um job por dia (chave do dia)
+                                    enfileirar_qualidade(conn, agora.astimezone(FUSO).date())
                                 ultima_hora_agenda = hora
                         except Exception as e:
                             conn.rollback()
