@@ -55,6 +55,8 @@ Plano de marcos, MVP e sprints: [`../roadmap-marcos.md`](../roadmap-marcos.md) (
 
 ## 4. Estado por fase (conferido contra o código em 2026-11-07, Q-01; resumo; o detalhe está em [`../roadmap.md`](../roadmap.md) e nas specs)
 
+**Testes (fechamento 2026-12-08):** `make test-all` verde (web 151, api unit 81, worker sem falhas, testes com banco pulados); pgTAP inteiro e e2e dos módulos novos (qualidade, calendario, atos-pncp, rotas, agenda, tarefas, pesquisa) verdes num Postgres separado na porta 5434. Conferência no navegador pendente: o login local falha porque a KEK do banco de dev foi registrada pelo clone `~/Developer/Licita-Board`, com outro `.env`.
+
 **Testes (kickoff 2026-11-26):** `make test-all` verde (web 129, api unit 58, worker 301 + 127 pulados sem banco). Com banco, num Postgres descartável da imagem do compose na porta 5434 (`db/scripts/test-local.sh` lá, sem mexer nas senhas da stack de dev): pgTAP verde e worker 432/432. e2e da API não rodado no kickoff. O `vv_test` do compose estava 3 migrations atrás.
 
 | Fase | Estado | Falta |
