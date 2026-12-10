@@ -3,7 +3,7 @@
 Verificações de empresa leem só linhas da própria empresa (T1: o worker tem BYPASSRLS). O `detalhe` passa por
 allowlist por código (nunca texto livre). Achado aberto igual não duplica (índice único parcial no banco);
 o que deixou de ser acusado é resolvido sozinho (resolvido_por nulo). Não implementadas por falta de dado:
-`produto_classificacao_suspeita` (sem vínculo produto-item no banco). `documento_pendente` conta o resultado já
+`produto_classificacao_suspeita` (`pub.edital_itens` não tem categoria para comparar com a do produto). `documento_pendente` conta o resultado já
 gravado do checklist por edital (não recalcula); `alerta_nao_enviado` confere o marco atual de cada prazo aberto
 contra `priv.agenda_alertas` (o registro de envio do job de alertas).
 """
