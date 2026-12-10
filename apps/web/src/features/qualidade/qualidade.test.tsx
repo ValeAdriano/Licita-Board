@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Qualidade from '../../pages/Qualidade'
+import { linkDoAchado, type Achado } from './achados'
 import { QualidadePlataforma } from './QualidadePlataforma'
 
 const mocks = vi.hoisted(() => ({ pode: vi.fn() }))
@@ -64,6 +65,14 @@ describe('Qualidade', () => {
     fetchMock.mockImplementation(() => Promise.resolve(resposta([])))
     montar()
     expect(await screen.findByText('Nenhum problema encontrado.')).toBeInTheDocument()
+  })
+})
+
+describe('linkDoAchado', () => {
+  it('documento pendente abre o acompanhamento na aba Documentos; na plataforma, sem link', () => {
+    const a = { id: 'd1', codigo: 'documento_pendente', gravidade: 'alta', tabela: 'priv.acompanhamentos', registroId: 'ac9', detalhe: { ausentes: 1, vencidos: 0 }, criadoEm: '2026-12-08T10:00:00Z' } as Achado
+    expect(linkDoAchado(a)).toBe('/agenda/acompanhamentos/ac9?aba=documentos')
+    expect(linkDoAchado(a, true)).toBeNull()
   })
 })
 

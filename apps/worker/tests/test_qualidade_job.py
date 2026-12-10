@@ -128,3 +128,35 @@ def test_detalhe_fora_da_allowlist_nao_e_gravado(cena: Any) -> None:
     conn.commit()
     d = _admin("select detalhe from ops.qualidade_achados where registro_id = 'x1'")[0][0]
     assert d == {"motivo": "vencida"}
+
+
+def test_checklist_com_ausente_e_vencido_gera_documento_pendente(cena: Any) -> None:
+    conn, emp, ac = cena
+    tipos = [r[0] for r in _admin("select id from pub.tipos_documento order by slug limit 3")]
+    for tipo, situacao in zip(tipos, ["ausente", "vencido", "valido"], strict=True):
+        ex = _admin(
+            "insert into priv.checklist_exigencias (empresa_id, acompanhamento_id, tipo_id) values (%s, %s, %s) returning id",
+            emp,
+            ac,
+            tipo,
+        )[0][0]
+        _admin(
+            "insert into priv.checklist_resultados (empresa_id, exigencia_id, situacao, data_referencia) values (%s, %s, %s, current_date)",
+            emp,
+            ex,
+            situacao,
+        )
+    auditar(conn, AGORA)
+    [(tabela, registro, detalhe)] = _admin(
+        "select tabela, registro_id, detalhe from ops.qualidade_achados where empresa_id = %s and codigo = 'documento_pendente'",
+        emp,
+    )
+    assert (tabela, registro, detalhe) == (
+        "priv.acompanhamentos",
+        ac,
+        {"ausentes": 1, "vencidos": 1},
+    )
+    # tudo válido de novo: o achado se resolve sozinho
+    _admin("update priv.checklist_resultados set situacao = 'valido' where empresa_id = %s", emp)
+    auditar(conn, AGORA)
+    assert _abertos(emp, "documento_pendente") == 0

@@ -163,6 +163,7 @@ def test_documentos_pendentes() -> None:
         A,
         "e1",
     )
+    assert a.tabela == "priv.acompanhamentos"  # a tela abre o acompanhamento na aba Documentos
     assert (a.detalhe["ausentes"], a.detalhe["vencidos"]) == (2, 1)
     # limiar: total 1 já acusa
     assert len(documentos_pendentes([Pendencia(A, "e1", 0, 1)])) == 1
@@ -257,6 +258,6 @@ def test_duplicado_vinculo_parcial_e_componentes() -> None:
     assert a.detalhe["ids"] == ["1", "2", "3"]
 
 
-def test_documento_pendente_tabela_editais() -> None:
-    [a] = documentos_pendentes([Pendencia(A, "e1", 1, 0)])
-    assert a.tabela == "pub.editais"
+def test_documento_pendente_aponta_o_acompanhamento() -> None:
+    [a] = documentos_pendentes([Pendencia(A, "ac1", 1, 0)])
+    assert (a.tabela, a.registro_id) == ("priv.acompanhamentos", "ac1")

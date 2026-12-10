@@ -3,8 +3,8 @@
 Verificações de empresa leem só linhas da própria empresa (T1: o worker tem BYPASSRLS). O `detalhe` passa por
 allowlist por código (nunca texto livre). Achado aberto igual não duplica (índice único parcial no banco);
 o que deixou de ser acusado é resolvido sozinho (resolvido_por nulo). Não implementadas por falta de dado:
-`produto_classificacao_suspeita` (sem vínculo produto-item no banco), `documento_pendente` (o checklist já é uma
-função própria por edital) e `alerta_nao_enviado` (alerta sem registro de envio).
+`produto_classificacao_suspeita` (sem vínculo produto-item no banco) e `alerta_nao_enviado` (alerta sem registro
+de envio). `documento_pendente` conta o resultado já gravado do checklist por edital (não recalcula).
 """
 
 import json
@@ -27,6 +27,7 @@ ALLOWLIST: dict[str, frozenset[str]] = {
     "edital_duplicado": frozenset({"ids"}),
     "fonte_com_erro": frozenset({"checagem_ok"}),
     "ficha_desatualizada": frozenset({"motivo"}),
+    "documento_pendente": frozenset({"ausentes", "vencidos"}),
     "prazo_divergente": frozenset({"gravado", "recalculado"}),
     "job_falhando": frozenset({"falhas_24h"}),
 }
@@ -100,6 +101,29 @@ def _fichas(conn: psycopg.Connection[Any], hoje: date) -> list[q.Achado]:
         for r in linhas
     ]
     return q.fichas_desatualizadas(fichas, hoje)
+
+
+def _documentos(conn: psycopg.Connection[Any]) -> list[q.Achado]:
+    # "vence antes da sessão" conta como vencido: no dia da disputa o documento já não vale
+    linhas = _linhas(
+        conn,
+        "select ex.empresa_id, ex.acompanhamento_id, "
+        "count(*) filter (where r.situacao = 'ausente')::int as ausentes, "
+        "count(*) filter (where r.situacao in ('vencido', 'vence_antes_da_sessao'))::int as vencidos "
+        "from priv.checklist_exigencias ex "
+        "join priv.checklist_resultados r on r.exigencia_id = ex.id and r.empresa_id = ex.empresa_id "
+        "join priv.acompanhamentos ac on ac.id = ex.acompanhamento_id and ac.empresa_id = ex.empresa_id "
+        "where ex.deleted_at is null and ex.aplicavel and ac.deleted_at is null and ac.status not in ('encerrado', 'desistiu') "
+        "group by ex.empresa_id, ex.acompanhamento_id",
+    )
+    return q.documentos_pendentes(
+        [
+            q.Pendencia(
+                str(r["empresa_id"]), str(r["acompanhamento_id"]), r["ausentes"], r["vencidos"]
+            )
+            for r in linhas
+        ]
+    )
 
 
 def _prazos(conn: psycopg.Connection[Any], agora: datetime) -> list[q.Achado]:
@@ -191,7 +215,8 @@ def auditar(conn: psycopg.Connection[Any], agora: datetime | None = None) -> int
     try:
         achados = [
             *_cobertura(conn, agora), *_duplicados(conn), *_fontes(conn, agora),
-            *_fichas(conn, agora.astimezone(FUSO).date()), *_prazos(conn, agora), *_jobs(conn, agora),
+            *_fichas(conn, agora.astimezone(FUSO).date()), *_documentos(conn), *_prazos(conn, agora),
+            *_jobs(conn, agora),
         ]  # fmt: skip
         for a in achados:
             _gravar(conn, rodada, a)

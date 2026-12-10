@@ -6,8 +6,8 @@
 (o de 24 meses das fichas aguarda a pergunta 7).
 `produtos_classificacao_suspeita` deve receber `categorias_dos_itens` SÓ da mesma empresa
 (senão vaza uso de outra). `jobs_falhando` nunca leva mensagem de erro no detalhe.
-`documentos_pendentes`: tabela 'pub.editais', registro_id = edital_id; a chave de dedupe no banco
-inclui `empresa_id`.
+`documentos_pendentes`: tabela 'priv.acompanhamentos', registro_id = acompanhamento_id;
+a chave de dedupe no banco inclui `empresa_id`.
 """
 
 import calendar
@@ -77,7 +77,7 @@ class Ficha:
 @dataclass(frozen=True)
 class Pendencia:
     empresa_id: str
-    edital_id: str
+    acompanhamento_id: str
     ausentes: int
     vencidos: int
 
@@ -230,8 +230,8 @@ def documentos_pendentes(pendencias: Sequence[Pendencia]) -> list[Achado]:
             "documento_pendente",
             "alta",
             p.empresa_id,
-            "pub.editais",
-            p.edital_id,
+            "priv.acompanhamentos",
+            p.acompanhamento_id,
             {"ausentes": p.ausentes, "vencidos": p.vencidos},
         )
         for p in pendencias

@@ -60,7 +60,7 @@ export function resumo(a: Achado): string {
 export function linkDoAchado(a: Achado, plataforma = false): string | null {
   if (a.codigo === 'ficha_desatualizada' && !plataforma) return '/cadastros?aba=produtos'
   if (a.codigo === 'prazo_divergente' && !plataforma) return '/agenda'
-  if (a.codigo === 'documento_pendente' && !plataforma) return `/editais/${a.registroId}`
+  if (a.codigo === 'documento_pendente' && !plataforma) return `/agenda/acompanhamentos/${a.registroId}?aba=documentos`
   return null
 }
 

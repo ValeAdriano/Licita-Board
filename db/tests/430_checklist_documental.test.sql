@@ -3,7 +3,7 @@
 -- Dentro de um teste a transação é uma só: a chave do job (por transação) junta os pedidos; apagamos ops.jobs entre os passos.
 begin;
 set local search_path = tap;
-select plan(28);
+select plan(30);
 
 select tests.criar_empresas_ab();
 select tests.criar_usuario('so_ver');
@@ -99,5 +99,8 @@ select is(priv.enfileirar_checklists(date '2026-11-07') + priv.enfileirar_checkl
 reset role;
 select is((select count(*)::int from ops.jobs where tipo = 'checklist_documental'), 1, 'e repetir no mesmo dia não duplica o job');
 
+-- auditoria de qualidade (Q-56): o worker lê só a situação do resultado, nunca documento, validade ou aviso
+select ok(has_column_privilege('vv_worker', 'priv.checklist_resultados', 'situacao', 'SELECT'), 'vv_worker lê a situação do checklist');
+select ok(not has_column_privilege('vv_worker', 'priv.checklist_resultados', 'aviso', 'SELECT'), 'vv_worker não lê o aviso do checklist');
 select * from finish();
 rollback;
