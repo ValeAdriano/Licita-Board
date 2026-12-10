@@ -3,8 +3,9 @@
 Verificações de empresa leem só linhas da própria empresa (T1: o worker tem BYPASSRLS). O `detalhe` passa por
 allowlist por código (nunca texto livre). Achado aberto igual não duplica (índice único parcial no banco);
 o que deixou de ser acusado é resolvido sozinho (resolvido_por nulo). Não implementadas por falta de dado:
-`produto_classificacao_suspeita` (sem vínculo produto-item no banco) e `alerta_nao_enviado` (alerta sem registro
-de envio). `documento_pendente` conta o resultado já gravado do checklist por edital (não recalcula).
+`produto_classificacao_suspeita` (sem vínculo produto-item no banco). `documento_pendente` conta o resultado já
+gravado do checklist por edital (não recalcula); `alerta_nao_enviado` confere o marco atual de cada prazo aberto
+contra `priv.agenda_alertas` (o registro de envio do job de alertas).
 """
 
 import json
@@ -17,6 +18,7 @@ from psycopg.rows import dict_row
 
 from worker.agenda import DE_FATO, DIAS_INTERNOS, DO_EDITAL, _nao_uteis, garantir_feriados
 from worker.rules import qualidade as q
+from worker.rules.alertas import ABERTOS, dias_restantes, marco_atingido, rotulo_marco
 from worker.rules.prazos import FUSO, Regra, calcular
 
 log = logging.getLogger("worker.qualidade")
@@ -28,6 +30,7 @@ ALLOWLIST: dict[str, frozenset[str]] = {
     "fonte_com_erro": frozenset({"checagem_ok"}),
     "ficha_desatualizada": frozenset({"motivo"}),
     "documento_pendente": frozenset({"ausentes", "vencidos"}),
+    "alerta_nao_enviado": frozenset({"marco"}),
     "prazo_divergente": frozenset({"gravado", "recalculado"}),
     "job_falhando": frozenset({"falhas_24h"}),
 }
@@ -126,6 +129,40 @@ def _documentos(conn: psycopg.Connection[Any]) -> list[q.Achado]:
     )
 
 
+def _alertas(conn: psycopg.Connection[Any], agora: datetime) -> list[q.Achado]:
+    """Mesmo recorte do job de alertas (agenda_alertas.processar): marco atual de cada prazo aberto, enviado a alguém?"""
+    linhas = _linhas(
+        conn,
+        "select ev.id, ev.empresa_id, ev.data_limite_legal, ev.updated_at, "
+        "array(select al.marco from priv.agenda_alertas al where al.evento_id = ev.id and al.empresa_id = ev.empresa_id) as marcos "
+        "from priv.agenda_eventos ev join priv.acompanhamentos a on a.id = ev.acompanhamento_id and a.empresa_id = ev.empresa_id "
+        "and a.deleted_at is null and a.status not in ('encerrado', 'desistiu') "
+        "where ev.status = any(%s) and ev.data_limite_legal is not null",
+        list(ABERTOS),
+    )
+    alertas = []
+    for r in linhas:
+        dias = dias_restantes(r["data_limite_legal"], agora)
+        marco = marco_atingido(dias)
+        if marco is None:
+            continue
+        # o marco vale desde a meia-noite (Brasília) do dia em que foi atingido; evento alterado depois recomeça a conta
+        inicio = datetime.combine(
+            agora.astimezone(FUSO).date() - timedelta(days=marco - dias), time(), FUSO
+        )
+        rotulo = rotulo_marco(marco)
+        alertas.append(
+            q.Alerta(
+                str(r["id"]),
+                str(r["empresa_id"]),
+                max(inicio, r["updated_at"]),
+                rotulo in r["marcos"],
+                rotulo,
+            )
+        )
+    return q.alertas_nao_enviados(alertas, agora)
+
+
 def _prazos(conn: psycopg.Connection[Any], agora: datetime) -> list[q.Achado]:
     """Recalcula cada prazo calculado por regra, pela MESMA regra gravada e os feriados de hoje, e compara a data."""
     linhas = _linhas(
@@ -215,7 +252,8 @@ def auditar(conn: psycopg.Connection[Any], agora: datetime | None = None) -> int
     try:
         achados = [
             *_cobertura(conn, agora), *_duplicados(conn), *_fontes(conn, agora),
-            *_fichas(conn, agora.astimezone(FUSO).date()), *_documentos(conn), *_prazos(conn, agora),
+            *_fichas(conn, agora.astimezone(FUSO).date()), *_documentos(conn), *_alertas(conn, agora),
+            *_prazos(conn, agora),
             *_jobs(conn, agora),
         ]  # fmt: skip
         for a in achados:

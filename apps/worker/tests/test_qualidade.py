@@ -172,18 +172,23 @@ def test_documentos_pendentes() -> None:
 
 def test_alertas_nao_enviados() -> None:
     dev = AGORA - timedelta(hours=2, minutes=1)
-    [a] = alertas_nao_enviados([Alerta("al1", A, dev, False)], AGORA)
-    assert (a.codigo, a.gravidade, a.empresa_id, a.registro_id) == (
+    [a] = alertas_nao_enviados([Alerta("ev1", A, dev, False, "D-3")], AGORA)
+    assert (a.codigo, a.gravidade, a.empresa_id, a.tabela, a.registro_id) == (
         "alerta_nao_enviado",
         "alta",
         A,
-        "al1",
+        "priv.agenda_eventos",
+        "ev1",
     )
-    assert alertas_nao_enviados([Alerta("al1", A, dev, True)], AGORA) == []
+    assert a.detalhe == {"marco": "D-3"}
+    assert alertas_nao_enviados([Alerta("ev1", A, dev, True, "D-3")], AGORA) == []
     # exatamente na tolerância não acusa; tolerância é parâmetro
     lim = AGORA - timedelta(hours=2)
-    assert alertas_nao_enviados([Alerta("al2", A, lim, False)], AGORA) == []
-    assert len(alertas_nao_enviados([Alerta("al2", A, lim, False)], AGORA, timedelta(hours=1))) == 1
+    assert alertas_nao_enviados([Alerta("ev2", A, lim, False, "D0")], AGORA) == []
+    assert (
+        len(alertas_nao_enviados([Alerta("ev2", A, lim, False, "D0")], AGORA, timedelta(hours=1)))
+        == 1
+    )
 
 
 def test_prazos_divergentes() -> None:

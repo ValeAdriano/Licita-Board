@@ -2,7 +2,7 @@
 
 import os
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
@@ -160,3 +160,73 @@ def test_checklist_com_ausente_e_vencido_gera_documento_pendente(cena: Any) -> N
     _admin("update priv.checklist_resultados set situacao = 'valido' where empresa_id = %s", emp)
     auditar(conn, AGORA)
     assert _abertos(emp, "documento_pendente") == 0
+
+
+def test_marco_de_alerta_sem_registro_de_envio_gera_achado(cena: Any) -> None:
+    conn, emp, ac = cena
+    # prazo a 3 dias (D-3), criado bem antes: o marco já devia ter saído
+    ev = _admin(
+        "insert into priv.agenda_eventos (empresa_id, acompanhamento_id, tipo, status, data_limite_legal, created_at, updated_at) "
+        "values (%s, %s, 'impugnacao', 'sugerido', %s, %s, %s) returning id",
+        emp,
+        ac,
+        AGORA + timedelta(days=3),
+        AGORA - timedelta(days=10),
+        AGORA - timedelta(days=10),
+    )[0][0]
+    auditar(conn, AGORA)
+    [(tabela, registro, detalhe)] = _admin(
+        "select tabela, registro_id, detalhe from ops.qualidade_achados where empresa_id = %s and codigo = 'alerta_nao_enviado'",
+        emp,
+    )
+    assert (tabela, registro, detalhe) == ("priv.agenda_eventos", str(ev), {"marco": "D-3"})
+    # o alerta sai (para qualquer pessoa): o achado se resolve sozinho
+    usuario = _admin(
+        "insert into core.usuarios (email, nome) values (%s, 'Teste') returning id",
+        f"q-{uuid.uuid4()}@exemplo.com.br",
+    )[0][0]
+    _admin(
+        "insert into priv.agenda_alertas (empresa_id, evento_id, usuario_id, marco) values (%s, %s, %s, 'D-3')",
+        emp,
+        ev,
+        usuario,
+    )
+    auditar(conn, AGORA)
+    assert _abertos(emp, "alerta_nao_enviado") == 0
+    _admin("delete from priv.agenda_alertas where usuario_id = %s", usuario)
+    _admin("delete from core.usuarios where id = %s", usuario)
+
+
+def test_evento_alterado_ha_pouco_ainda_nao_acusa(cena: Any) -> None:
+    conn, emp, ac = cena
+    _admin(
+        "insert into priv.agenda_eventos (empresa_id, acompanhamento_id, tipo, status, data_limite_legal, created_at, updated_at) "
+        "values (%s, %s, 'impugnacao', 'sugerido', %s, %s, %s)",
+        emp,
+        ac,
+        AGORA + timedelta(days=1),
+        AGORA - timedelta(days=10),
+        AGORA - timedelta(hours=1),
+    )
+    auditar(conn, AGORA)
+    assert _abertos(emp, "alerta_nao_enviado") == 0
+
+
+def test_marco_atingido_ontem_conta_desde_ontem(cena: Any) -> None:
+    conn, emp, ac = cena
+    # a 4 dias o marco vigente é D-5, atingido ontem: já devia ter saído
+    _admin(
+        "insert into priv.agenda_eventos (empresa_id, acompanhamento_id, tipo, status, data_limite_legal, created_at, updated_at) "
+        "values (%s, %s, 'impugnacao', 'sugerido', %s, %s, %s)",
+        emp,
+        ac,
+        AGORA + timedelta(days=4),
+        AGORA - timedelta(days=10),
+        AGORA - timedelta(days=10),
+    )
+    auditar(conn, AGORA)
+    [(detalhe,)] = _admin(
+        "select detalhe from ops.qualidade_achados where empresa_id = %s and codigo = 'alerta_nao_enviado'",
+        emp,
+    )
+    assert detalhe == {"marco": "D-5"}

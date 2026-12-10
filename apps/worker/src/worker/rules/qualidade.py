@@ -88,6 +88,7 @@ class Alerta:
     empresa_id: str
     devido_em: datetime
     enviado: bool
+    marco: str
 
 
 @dataclass(frozen=True)
@@ -243,7 +244,14 @@ def alertas_nao_enviados(
     alertas: Sequence[Alerta], agora: datetime, tolerancia: timedelta = timedelta(hours=2)
 ) -> list[Achado]:
     return [
-        Achado("alerta_nao_enviado", "alta", a.empresa_id, "priv.agenda_alertas", a.id, {})
+        Achado(
+            "alerta_nao_enviado",
+            "alta",
+            a.empresa_id,
+            "priv.agenda_eventos",
+            a.id,
+            {"marco": a.marco},
+        )
         for a in alertas
         if not a.enviado and agora - a.devido_em > tolerancia
     ]

@@ -44,6 +44,8 @@ export function resumo(a: Achado): string {
       return `Motivo: ${MOTIVO_FICHA[String(d.motivo)] ?? String(d.motivo ?? 'a conferir')}.`
     case 'documento_pendente':
       return `${Number(d.ausentes ?? 0)} ausente(s) e ${Number(d.vencidos ?? 0)} vencido(s).`
+    case 'alerta_nao_enviado':
+      return `Aviso ${String(d.marco ?? '')} do prazo sem registro de envio.`
     case 'job_falhando':
       return `${a.registroId}: ${Number(d.falhas_24h ?? 0)} falha(s) nas últimas 24 h.`
     case 'edital_nao_encontrado':
@@ -59,7 +61,7 @@ export function resumo(a: Achado): string {
 
 export function linkDoAchado(a: Achado, plataforma = false): string | null {
   if (a.codigo === 'ficha_desatualizada' && !plataforma) return '/cadastros?aba=produtos'
-  if (a.codigo === 'prazo_divergente' && !plataforma) return '/agenda'
+  if ((a.codigo === 'prazo_divergente' || a.codigo === 'alerta_nao_enviado') && !plataforma) return '/agenda'
   if (a.codigo === 'documento_pendente' && !plataforma) return `/agenda/acompanhamentos/${a.registroId}?aba=documentos`
   return null
 }
