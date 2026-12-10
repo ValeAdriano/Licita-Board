@@ -10,6 +10,7 @@ import pytest
 
 from tests.test_coleta import _admin, _n
 from worker.agenda import calcular_acompanhamento
+from worker.agenda_alertas import processar
 from worker.qualidade import ALLOWLIST, _gravar, auditar
 from worker.rules.qualidade import Achado
 
@@ -162,71 +163,95 @@ def test_checklist_com_ausente_e_vencido_gera_documento_pendente(cena: Any) -> N
     assert _abertos(emp, "documento_pendente") == 0
 
 
-def test_marco_de_alerta_sem_registro_de_envio_gera_achado(cena: Any) -> None:
-    conn, emp, ac = cena
-    # prazo a 3 dias (D-3), criado bem antes: o marco já devia ter saído
-    ev = _admin(
-        "insert into priv.agenda_eventos (empresa_id, acompanhamento_id, tipo, status, data_limite_legal, created_at, updated_at) "
-        "values (%s, %s, 'impugnacao', 'sugerido', %s, %s, %s) returning id",
-        emp,
-        ac,
-        AGORA + timedelta(days=3),
-        AGORA - timedelta(days=10),
-        AGORA - timedelta(days=10),
-    )[0][0]
-    auditar(conn, AGORA)
-    [(tabela, registro, detalhe)] = _admin(
-        "select tabela, registro_id, detalhe from ops.qualidade_achados where empresa_id = %s and codigo = 'alerta_nao_enviado'",
-        emp,
-    )
-    assert (tabela, registro, detalhe) == ("priv.agenda_eventos", str(ev), {"marco": "D-3"})
-    # o alerta sai (para qualquer pessoa): o achado se resolve sozinho
-    usuario = _admin(
+@pytest.fixture
+def responsavel(cena: Any) -> Any:
+    """Usuário fictício responsável pelo acompanhamento: sem destinatário o job de alertas não avisa ninguém."""
+    _, emp, ac = cena
+    u = _admin(
         "insert into core.usuarios (email, nome) values (%s, 'Teste') returning id",
         f"q-{uuid.uuid4()}@exemplo.com.br",
     )[0][0]
     _admin(
-        "insert into priv.agenda_alertas (empresa_id, evento_id, usuario_id, marco) values (%s, %s, %s, 'D-3')",
+        "insert into core.vinculos (usuario_id, empresa_id, papel) values (%s, %s, 'OPERADOR')",
+        u,
         emp,
-        ev,
-        usuario,
     )
-    auditar(conn, AGORA)
-    assert _abertos(emp, "alerta_nao_enviado") == 0
-    _admin("delete from priv.agenda_alertas where usuario_id = %s", usuario)
-    _admin("delete from core.usuarios where id = %s", usuario)
+    _admin("update priv.acompanhamentos set responsavel_id = %s where id = %s", u, ac)
+    yield u
+    _admin("delete from core.notificacoes where usuario_id = %s", u)
+    _admin("alter table core.vinculos disable trigger user")
+    _admin("delete from core.vinculos where usuario_id = %s", u)
+    _admin("alter table core.vinculos enable trigger user")
+    _admin("delete from priv.agenda_alertas where usuario_id = %s", u)
+    _admin("update priv.acompanhamentos set responsavel_id = null where id = %s", ac)
+    _admin("delete from core.usuarios where id = %s", u)
 
 
-def test_evento_alterado_ha_pouco_ainda_nao_acusa(cena: Any) -> None:
+def _evento(
+    emp: str,
+    ac: str,
+    dias: int,
+    tipo: str = "impugnacao",
+    alterado_ha: timedelta = timedelta(days=10),
+) -> str:
+    return str(
+        _admin(
+            "insert into priv.agenda_eventos (empresa_id, acompanhamento_id, tipo, status, data_limite_legal, created_at, updated_at) "
+            "values (%s, %s, %s, 'sugerido', %s, %s, %s) returning id",
+            emp,
+            ac,
+            tipo,
+            AGORA + timedelta(days=dias),
+            AGORA - timedelta(days=10),
+            AGORA - alterado_ha,
+        )[0][0]
+    )
+
+
+def _achados_alerta(emp: str) -> list[Any]:
+    return _admin(
+        "select registro_id, detalhe from ops.qualidade_achados where empresa_id = %s and codigo = 'alerta_nao_enviado' and resolvido_em is null",
+        emp,
+    )
+
+
+def test_marco_sem_registro_de_envio_gera_achado_e_resolve_quando_sai(
+    cena: Any, responsavel: Any
+) -> None:
     conn, emp, ac = cena
-    _admin(
-        "insert into priv.agenda_eventos (empresa_id, acompanhamento_id, tipo, status, data_limite_legal, created_at, updated_at) "
-        "values (%s, %s, 'impugnacao', 'sugerido', %s, %s, %s)",
-        emp,
-        ac,
-        AGORA + timedelta(days=1),
-        AGORA - timedelta(days=10),
-        AGORA - timedelta(hours=1),
-    )
+    ev = _evento(emp, ac, 3)  # D-3, criado bem antes: o marco já devia ter saído
     auditar(conn, AGORA)
-    assert _abertos(emp, "alerta_nao_enviado") == 0
+    assert _achados_alerta(emp) == [(ev, {"marco": "D-3"})]
+    assert _admin("select tabela from ops.qualidade_achados where registro_id = %s", ev) == [
+        ("priv.agenda_eventos",)
+    ]
+    processar(conn, AGORA)  # o job de alertas de verdade envia: os dois concordam
+    auditar(conn, AGORA)
+    assert _achados_alerta(emp) == []
 
 
-def test_marco_atingido_ontem_conta_desde_ontem(cena: Any) -> None:
+def test_marco_atingido_ontem_conta_desde_ontem(cena: Any, responsavel: Any) -> None:
     conn, emp, ac = cena
-    # a 4 dias o marco vigente é D-5, atingido ontem: já devia ter saído
-    _admin(
-        "insert into priv.agenda_eventos (empresa_id, acompanhamento_id, tipo, status, data_limite_legal, created_at, updated_at) "
-        "values (%s, %s, 'impugnacao', 'sugerido', %s, %s, %s)",
-        emp,
-        ac,
-        AGORA + timedelta(days=4),
-        AGORA - timedelta(days=10),
-        AGORA - timedelta(days=10),
-    )
+    ev = _evento(emp, ac, 4)  # a 4 dias vale D-5, atingido ontem
     auditar(conn, AGORA)
-    [(detalhe,)] = _admin(
-        "select detalhe from ops.qualidade_achados where empresa_id = %s and codigo = 'alerta_nao_enviado'",
-        emp,
-    )
-    assert detalhe == {"marco": "D-5"}
+    assert _achados_alerta(emp) == [(ev, {"marco": "D-5"})]
+
+
+def test_fora_do_recorte_nao_acusa(cena: Any, responsavel: Any) -> None:
+    conn, emp, ac = cena
+    _evento(emp, ac, 1, alterado_ha=timedelta(hours=1))  # alterado há pouco: a conta recomeçou
+    _evento(emp, ac, 6, "esclarecimento")  # nenhum marco ainda
+    _evento(emp, ac, -1, "intencao_recurso")  # vencido: é "prazo perdido", outro caminho
+    auditar(conn, AGORA)
+    assert _achados_alerta(emp) == []
+    _evento(emp, ac, 3, "razoes_recurso")
+    _admin("update priv.acompanhamentos set status = 'encerrado' where id = %s", ac)
+    auditar(conn, AGORA)
+    assert _achados_alerta(emp) == []
+
+
+def test_prazo_sem_destinatario_nao_acusa(cena: Any) -> None:
+    conn, emp, ac = cena
+    _evento(emp, ac, 3)  # empresa sem ninguém com agenda/visualizar e sem responsável
+    auditar(conn, AGORA)
+    assert _achados_alerta(emp) == []

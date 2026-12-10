@@ -17,6 +17,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from worker.agenda import DE_FATO, DIAS_INTERNOS, DO_EDITAL, _nao_uteis, garantir_feriados
+from worker.agenda_alertas import destinatarios
 from worker.rules import qualidade as q
 from worker.rules.alertas import ABERTOS, dias_restantes, marco_atingido, rotulo_marco
 from worker.rules.prazos import FUSO, Regra, calcular
@@ -130,18 +131,30 @@ def _documentos(conn: psycopg.Connection[Any]) -> list[q.Achado]:
 
 
 def _alertas(conn: psycopg.Connection[Any], agora: datetime) -> list[q.Achado]:
-    """Mesmo recorte do job de alertas (agenda_alertas.processar): marco atual de cada prazo aberto, enviado a alguém?"""
+    """Mesmo recorte do job de alertas (agenda_alertas.processar): marco atual de cada prazo aberto, enviado a alguém?
+
+    Prazo sem destinatário (ninguém com agenda/visualizar e sem responsável) fica de fora: o job não tem a quem avisar.
+    Qualquer edição do evento (updated_at) recomeça a conta das 2 h.
+    """
     linhas = _linhas(
         conn,
-        "select ev.id, ev.empresa_id, ev.data_limite_legal, ev.updated_at, "
+        "select ev.id, ev.empresa_id, ev.data_limite_legal, ev.updated_at, ev.responsavel_id, a.responsavel_id as acomp_responsavel, "
         "array(select al.marco from priv.agenda_alertas al where al.evento_id = ev.id and al.empresa_id = ev.empresa_id) as marcos "
         "from priv.agenda_eventos ev join priv.acompanhamentos a on a.id = ev.acompanhamento_id and a.empresa_id = ev.empresa_id "
         "and a.deleted_at is null and a.status not in ('encerrado', 'desistiu') "
+        "join pub.editais e on e.id = a.edital_id join pub.orgaos g on g.id = e.orgao_id "
         "where ev.status = any(%s) and ev.data_limite_legal is not null",
         list(ABERTOS),
     )
+    cache: dict[Any, dict[str, list[Any]]] = {}
     alertas = []
     for r in linhas:
+        if not (
+            destinatarios(conn, cache, r["empresa_id"])["todos"]
+            or r["responsavel_id"]
+            or r["acomp_responsavel"]
+        ):
+            continue
         dias = dias_restantes(r["data_limite_legal"], agora)
         marco = marco_atingido(dias)
         if marco is None:
