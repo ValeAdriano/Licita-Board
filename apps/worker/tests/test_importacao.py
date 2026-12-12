@@ -139,19 +139,14 @@ def test_upload_vira_edital_manual_publico_e_nao_duplica(
     doc, ver = _documento(empresa)
     assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), s3) == "novo"
     ed = _admin(
-        "select e.id, f.slug, e.id_externo, e.origem, e.numero_edital, e.link_origem, e.data_encerramento_propostas is not null, o.razao_social, o.uf "
+        "select e.id, f.slug, e.id_externo, e.origem, e.numero_edital, e.link_origem, e.data_encerramento_propostas is not null and e.data_sessao is null, o.razao_social, o.uf "
         "from pub.editais e join ops.fontes f on f.id = e.fonte_id join pub.orgaos o on o.id = e.orgao_id"
     )
     [(eid, fonte, id_externo, origem, numero, link, tem_abertura, orgao, uf)] = ed
-    assert (fonte, id_externo, origem, numero, tem_abertura, orgao, uf) == (
-        "manual",
-        f"manual:{SHA}",
-        "manual",
-        "12/2026",
-        True,
-        "Prefeitura de Exemplo",
-        "PR",
-    )
+    assert (fonte, origem, numero, tem_abertura, orgao, uf) == (
+        "manual", "manual", "12/2026", True, "Prefeitura de Exemplo", "PR"
+    )  # fmt: skip
+    assert id_externo.startswith("manual:") and len(id_externo) == 7 + 64
     assert link == "https://prefeitura.exemplo.gov.br/edital/1"
     chave = f"editais/{eid}/{SHA}"
     assert _admin(
@@ -196,3 +191,47 @@ def test_upload_com_versao_nao_liberada_ou_alheia_falha(
 def test_upload_sem_armazenamento_falha_com_motivo(conn: Any, empresa: str, docs: None) -> None:
     doc, ver = _documento(empresa)
     assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), None) == "falhou"
+
+
+def test_documento_excluido_ou_com_outro_tipo_nao_e_publicado(
+    conn: Any, empresa: str, docs: None
+) -> None:
+    doc, ver = _documento(empresa)
+    iid = _pedir_upload(empresa, doc, ver)
+    _admin("update priv.documentos set deleted_at = now() where id = %s", doc)
+    assert importar(conn, iid, FakeHttp(), FakeS3()) == "falhou"
+    assert _n("select count(*) from pub.editais") == 0
+
+
+def test_mesmo_arquivo_com_abertura_diferente_vira_outro_edital(
+    conn: Any, empresa: str, docs: None
+) -> None:
+    doc, ver = _documento(empresa)
+    importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), FakeS3())
+    outro = _pedir_upload(empresa, doc, ver)
+    _admin(
+        "update priv.importacoes set dados = jsonb_set(dados, '{abertura}', to_jsonb('2026-12-22T10:00:00-03:00'::text)) where id = %s",
+        outro,
+    )
+    assert (
+        importar(conn, outro, FakeHttp(), FakeS3()) == "novo"
+    )  # nunca herda a abertura de outro envio
+    assert _n("select count(*) from pub.editais") == 2
+
+
+class S3QueFalha(FakeS3):
+    def copiar(self, origem: str, destino: str) -> None:
+        raise OSError("S3 fora do ar")
+
+
+def test_falha_na_copia_nao_deixa_edital_e_a_nova_tentativa_retoma(
+    conn: Any, empresa: str, docs: None
+) -> None:
+    doc, ver = _documento(empresa)
+    iid = _pedir_upload(empresa, doc, ver)
+    with pytest.raises(OSError):
+        importar(conn, iid, FakeHttp(), S3QueFalha())
+    assert _n("select count(*) from pub.editais") == 0
+    assert _admin("select status from priv.importacoes where id = %s", iid)[0][0] == "processando"
+    assert importar(conn, iid, FakeHttp(), FakeS3()) == "novo"  # o job voltou à fila e retoma
+    assert _admin("select status from priv.importacoes where id = %s", iid)[0][0] == "ok"

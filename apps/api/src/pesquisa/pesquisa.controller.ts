@@ -5,6 +5,7 @@ import { type RequisicaoVV, dadosDe, sessaoDe, validar } from '../auth/requisica
 import { Permissao } from '../auth/sessao.guard.js';
 import { ContextoService } from '../db/contexto.service.js';
 import type { Database } from '../db/db.module.js';
+import { cnpjValido } from '../acesso/documentos.js';
 import { S3Servico } from '../documentos/s3.service.js';
 import { compararVersoes } from './diff.js';
 import { classificarPlataforma } from './plataformas.js';
@@ -27,7 +28,7 @@ const compararSchema = z.object({ de: z.coerce.number().int().min(1).optional(),
 const importacaoSchema = z.object({ url: z.url().max(1000) }).strict();
 // Upload manual (spec 04 §13): o banco valida de novo e decide (400/404); aqui só forma e tamanho.
 const importacaoArquivoSchema = z.object({
-  documentoId: z.uuid(), cnpj: z.string().trim().max(20), orgao: z.string().trim().max(300), uf: z.string().regex(/^[A-Z]{2}$/),
+  documentoId: z.uuid(), cnpj: z.string().trim().max(20).refine(cnpjValido, 'CNPJ do órgão inválido'), orgao: z.string().trim().max(300), uf: z.string().regex(/^[A-Z]{2}$/),
   municipio: z.string().trim().max(120), numero: z.string().trim().max(80), objeto: z.string().trim().max(20000),
   abertura: z.iso.datetime({ offset: true }), link: z.url().max(500).nullable().optional(),
 }).strict();
@@ -78,7 +79,8 @@ export class PesquisaController {
                i.numero_item as "numeroItem", left(i.descricao, 300) as descricao, i.quantidade::text as quantidade, i.unidade_medida as "unidadeMedida",
                i.valor_total_estimado::text as "valorTotal", i.beneficio,
                e.id as "editalId", left(e.objeto, 300) as objeto, e.modalidade, e.numero_edital as "numeroEdital",
-               e.data_encerramento_propostas as "encerramentoPropostas", e.situacao, e.link_origem as "linkOrigem",
+               e.data_encerramento_propostas as "encerramentoPropostas", e.situacao,
+               case when e.id_externo like 'manual:%' then null else e.link_origem end as "linkOrigem",
                g.razao_social as orgao, g.uf, g.municipio
           from priv.oportunidades o
           join pub.edital_itens i on i.id = o.item_id

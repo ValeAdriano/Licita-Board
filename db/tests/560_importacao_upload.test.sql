@@ -1,7 +1,7 @@
 -- Fase 04 · Q-13b: importação de edital por upload (spec 04 §13).
 begin;
 set local search_path = tap;
-select plan(19);
+select plan(21);
 
 select tests.criar_empresas_ab();
 select tests.criar_usuario('so_ver');
@@ -67,5 +67,9 @@ select tests.sair();
 select ok(not has_column_privilege('vv_worker', 'priv.importacoes', 'empresa_id', 'UPDATE') and has_column_privilege('vv_worker', 'priv.importacoes', 'status', 'UPDATE'),
   'o worker só muda o andamento do pedido');
 select ok(exists (select 1 from pg_indexes where schemaname = 'pub' and indexname = 'edital_arquivos_enviado_uk'), 'arquivo enviado entra uma vez por edital');
+select throws_ok($$ update priv.documentos set tipo_id = (select id from pub.tipos_documento where slug = 'edital_manual') where id = (select id from g where nome = 'privado_a') $$,
+  '22023', null, 'documento privado não vira edital pela troca de tipo (seria publicado)');
+select throws_ok($$ update priv.documentos set tipo_id = (select id from pub.tipos_documento where slug = 'contrato_social') where id = (select id from g where nome = 'ed_a') $$,
+  '22023', null, 'edital enviado não muda de tipo');
 select * from finish();
 rollback;

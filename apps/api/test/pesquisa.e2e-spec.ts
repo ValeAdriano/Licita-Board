@@ -146,6 +146,7 @@ describe('A x B: documentos, atestados e pesquisa de editais', () => {
     await http().post(url(empA)).set(bearer(a)).send(corpo(quarentena)).expect(400);
     await http().post(url(empA)).set(bearer(a)).send({ ...corpo(docA2), abertura: '20/12/2026' }).expect(400);
     await http().post(url(empA)).set(bearer(a)).send({ ...corpo(docA2), link: 'http://inseguro.exemplo' }).expect(400);
+    await http().post(url(empA)).set(bearer(a)).send({ ...corpo(docA2), cnpj: '12.345.678/0001-90' }).expect(400); // dígito verificador
     const r = (await http().post(url(empA)).set(bearer(a)).send(corpo(docA2)).expect(202)).body as { importacaoId: string };
     const lista = (await http().get(`/empresas/${empA}/importacoes`).set(bearer(a)).expect(200)).body as { id: string; tipo: string }[];
     expect(lista.find((i) => i.id === r.importacaoId)?.tipo).toBe('upload');

@@ -32,7 +32,8 @@ def importar(
         cur.execute(
             "select i.id, i.empresa_id, i.url, i.tipo, i.documento_id, i.dados, f.id as fonte_id "
             "from priv.importacoes i, ops.fontes f "
-            "where i.id = %s and i.status = 'pendente' and f.slug = 'pncp'",
+            # 'processando' de novo: a tentativa anterior caiu no meio (o job voltou à fila) e retoma
+            "where i.id = %s and i.status in ('pendente', 'processando') and f.slug = 'pncp'",
             (importacao_id,),
         )
         imp = cur.fetchone()
@@ -72,9 +73,12 @@ def _upload(conn: psycopg.Connection[Any], imp: dict[str, Any], s3: Armazenament
         return _falhar(conn, iid, "armazenamento de arquivos desligado")
     with conn.cursor(row_factory=dict_row) as cur:
         # o worker não confia no id da versão: tem de ser do documento e da empresa do pedido, e liberada
+        # e o documento ainda existe e continua sendo um edital enviado (nunca publica documento privado)
         cur.execute(
-            "select arquivo_chave, sha256, tamanho, tipo_real from priv.documento_versoes "
-            "where id = %s and documento_id = %s and empresa_id = %s and status_arquivo = 'liberado' and sha256 is not null",
+            "select v.arquivo_chave, v.sha256, v.tamanho, v.tipo_real from priv.documento_versoes v "
+            "join priv.documentos doc on doc.id = v.documento_id and doc.empresa_id = v.empresa_id and doc.deleted_at is null "
+            "join pub.tipos_documento t on t.id = doc.tipo_id and t.slug = 'edital_manual' "
+            "where v.id = %s and v.documento_id = %s and v.empresa_id = %s and v.status_arquivo = 'liberado' and v.sha256 is not null",
             (d["versao_id"], imp["documento_id"], imp["empresa_id"]),
         )
         v = cur.fetchone()
@@ -83,21 +87,25 @@ def _upload(conn: psycopg.Connection[Any], imp: dict[str, Any], s3: Armazenament
         cur.execute("select id from ops.fontes where slug = 'manual'")
         fonte = cur.fetchone()
         assert fonte is not None  # noqa: S101 - criada pela migration
-        cur.execute(
-            "select id from pub.editais where fonte_id = %s and id_externo = %s",
-            (fonte["id"], f"manual:{v['sha256']}"),
-        )
-        existente = cur.fetchone()
-        if existente is not None:
-            edital_id, situacao = existente["id"], "igual"
-        else:
-            edital_id, situacao = _gravar_manual(conn, fonte["id"], d, v, s3), "novo"
+    edital_id, situacao = _gravar_manual(conn, fonte["id"], d, v, s3)
     conn.execute(
         "update priv.importacoes set status = 'ok', edital_id = %s, erro = null where id = %s",
         (edital_id, iid),
     )
-    conn.commit()
+    try:
+        conn.commit()
+    except Exception:
+        if situacao == "novo":  # commit falhou: a cópia já feita ficaria órfã no bucket
+            s3.apagar(f"editais/{edital_id}/{dict(v)['sha256']}")
+        raise
     return situacao
+
+
+def chave_manual(sha_arquivo: str, d: dict[str, Any]) -> str:
+    """Mesmo arquivo E mesmos dados que a agenda usa: outro envio com abertura diferente vira outro edital,
+    para que uma empresa nunca herde a data digitada por outra (prazo errado é erro proibido)."""
+    base = json.dumps([sha_arquivo, d["cnpj"], d["numero"], d["abertura"]], ensure_ascii=False)
+    return "manual:" + hashlib.sha256(base.encode()).hexdigest()
 
 
 def _gravar_manual(
@@ -106,7 +114,8 @@ def _gravar_manual(
     d: dict[str, Any],
     v: dict[str, Any],
     s3: Armazenamento,
-) -> Any:
+) -> tuple[Any, str]:
+    id_externo = chave_manual(v["sha256"], d)
     with conn.cursor() as cur:
         # órgão já conhecido (pela coleta ou outro envio) fica como está: dado digitado nunca sobrescreve
         cur.execute(
@@ -125,16 +134,26 @@ def _gravar_manual(
         }
         conteudo["sha256"] = v["sha256"]
         hash_conteudo = hashlib.sha256(json.dumps(conteudo, sort_keys=True).encode()).hexdigest()
-        # a agenda lê a abertura de data_encerramento_propostas (fim do envio = início da sessão)
+        # a agenda lê a abertura de data_encerramento_propostas (fim do envio = início da sessão) e a pede
+        # confirmada; data_sessao nunca é deduzida de dado digitado (T10)
+        # pedidos iguais em paralelo: um grava, o outro aponta o mesmo edital
         cur.execute(
             "insert into pub.editais (fonte_id, id_externo, orgao_id, numero_edital, objeto, "
-            "data_encerramento_propostas, data_sessao, link_origem, hash_conteudo, origem) "
-            "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'manual') returning id",
-            (fonte_id, f"manual:{v['sha256']}", orgao[0], d["numero"], d["objeto"],
-             d["abertura"], d["abertura"], d.get("link"), hash_conteudo),
+            "data_encerramento_propostas, link_origem, hash_conteudo, origem) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s, 'manual') "
+            "on conflict (fonte_id, id_externo) do nothing returning id",
+            (fonte_id, id_externo, orgao[0], d["numero"], d["objeto"],
+             d["abertura"], d.get("link"), hash_conteudo),
         )  # fmt: skip
         row = cur.fetchone()
-        assert row is not None  # noqa: S101
+        if row is None:
+            cur.execute(
+                "select id from pub.editais where fonte_id = %s and id_externo = %s",
+                (fonte_id, id_externo),
+            )
+            existente = cur.fetchone()
+            assert existente is not None  # noqa: S101
+            return existente[0], "igual"
         edital_id = row[0]
         cur.execute(
             "insert into pub.edital_versoes (edital_id, versao, hash_conteudo, campos_alterados, conteudo) "
@@ -146,7 +165,6 @@ def _gravar_manual(
             (edital_id,),
         )
         chave = f"editais/{edital_id}/{v['sha256']}"
-        s3.copiar(v["arquivo_chave"], chave)
         cur.execute(
             "insert into pub.edital_arquivos (edital_id, tipo, titulo, coletado_em, tamanho, sha256, tipo_real, "
             "arquivo_chave, status_arquivo) values (%s, 'edital', 'Edital (enviado manualmente)', now(), %s, %s, %s, %s, 'liberado') "
@@ -163,7 +181,13 @@ def _gravar_manual(
         "select ops.enfileirar_pesquisa('avaliar_relevancia', null, %s::jsonb, %s)",
         (json.dumps({"edital_id": str(edital_id), "versao": 1}), f"avaliar:{edital_id}:1"),
     )
-    return edital_id
+    # a cópia vai por último: se ela (ou o commit de quem chama) falhar, nada do edital fica e a cópia some
+    try:
+        s3.copiar(v["arquivo_chave"], chave)
+    except Exception:
+        conn.rollback()
+        raise
+    return edital_id, "novo"
 
 
 def _falhar(conn: psycopg.Connection[Any], importacao_id: str, motivo: str) -> str:

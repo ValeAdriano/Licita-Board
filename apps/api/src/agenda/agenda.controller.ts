@@ -192,7 +192,7 @@ export class AgendaController {
                a.prazo_esclarecimento_edital as "prazoEsclarecimentoEdital", a.prazo_impugnacao_edital as "prazoImpugnacaoEdital", a.clausula_prazos as "clausulaPrazos",
                a.confiabilidade, a.observacoes, a.ultima_conferencia_em as "ultimaConferenciaEm", a.responsavel_id as "responsavelId",
                a.edital_versao_vista as "editalVersaoVista", a.abertura_reconfirmar as "aberturaReconfirmar", e.id as "editalId", e.numero_edital as "numeroEdital", e.processo, e.modalidade, e.objeto,
-               e.versao_atual as "editalVersaoAtual", e.link_origem as "linkOrigem", e.data_encerramento_propostas as "encerramentoPropostasPncp", e.situacao as "situacaoEdital",
+               e.versao_atual as "editalVersaoAtual", case when e.id_externo like 'manual:%' then null else e.link_origem end as "linkOrigem", e.data_encerramento_propostas as "encerramentoPropostasPncp", e.situacao as "situacaoEdital",
                g.razao_social as orgao, g.uf, g.municipio, g.codigo_ibge as "codigoIbge",
                (select max(pe.enviado_em)
                   from priv.proposta_envios pe
