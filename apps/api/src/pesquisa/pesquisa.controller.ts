@@ -25,6 +25,12 @@ const pesquisaSchema = z.object({
 }).strict();
 const compararSchema = z.object({ de: z.coerce.number().int().min(1).optional(), para: z.coerce.number().int().min(1).optional() }).strict();
 const importacaoSchema = z.object({ url: z.url().max(1000) }).strict();
+// Upload manual (spec 04 §13): o banco valida de novo e decide (400/404); aqui só forma e tamanho.
+const importacaoArquivoSchema = z.object({
+  documentoId: z.uuid(), cnpj: z.string().trim().max(20), orgao: z.string().trim().max(300), uf: z.string().regex(/^[A-Z]{2}$/),
+  municipio: z.string().trim().max(120), numero: z.string().trim().max(80), objeto: z.string().trim().max(20000),
+  abertura: z.iso.datetime({ offset: true }), link: z.url().max(500).nullable().optional(),
+}).strict();
 const amostraSchema = z.object({
   mes: dia.refine((d) => d.endsWith('-01')),
   itens: z.array(z.object({
@@ -191,6 +197,17 @@ export class PesquisaController {
     const d = validar(importacaoSchema, corpo);
     const r = await this.q(req, async (tx) => (await sql<{ id: string }>`
       select priv.solicitar_importacao(${empresa}::uuid, 'url', ${d.url}, null) as id`.execute(tx)).rows[0]);
+    return { importacaoId: r?.id, status: 'pendente' };
+  }
+
+  @Permissao('editais', 'cadastrar')
+  @Post('empresas/:empresa/importacoes/arquivo')
+  @HttpCode(202)
+  async importarArquivo(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Body() corpo: unknown) {
+    const d = validar(importacaoArquivoSchema, corpo);
+    const r = await this.q(req, async (tx) => (await sql<{ id: string }>`
+      select priv.solicitar_importacao_arquivo(${empresa}::uuid, ${d.documentoId}::uuid, ${d.cnpj}, ${d.orgao}, ${d.uf}, ${d.municipio},
+        ${d.numero}, ${d.objeto}, ${d.abertura}::timestamptz, ${d.link ?? null}) as id`.execute(tx)).rows[0]);
     return { importacaoId: r?.id, status: 'pendente' };
   }
 

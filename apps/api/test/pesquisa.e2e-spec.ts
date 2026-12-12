@@ -122,6 +122,36 @@ describe('A x B: documentos, atestados e pesquisa de editais', () => {
     expect((await admin.query('select count(*)::int as n from ops.edital_downloads where arquivo_id = $1', [arquivoId])).rows[0]).toEqual({ n: 1 });
   });
 
+  it('importação por arquivo (Q-13b): só a dona, com o documento liberado do tipo edital_manual', async () => {
+    const novoDoc = async (empresa: string, status: string) => {
+      const doc = (await admin.query<{ id: string }>(
+        `insert into priv.documentos (empresa_id, tipo_id, descricao, sem_vencimento)
+         select $1, id, 'Edital enviado', true from pub.tipos_documento where slug = 'edital_manual' returning id`, [empresa])).rows[0]?.id ?? '';
+      await admin.query(`insert into priv.documento_versoes (empresa_id, documento_id, versao, arquivo_chave, nome_original, status_arquivo)
+        values ($1, $2, 1, $3, 'edital.pdf', $4)`, [empresa, doc, `k-${crypto.randomUUID()}`, status]);
+      return doc;
+    };
+    const [docA2, docB2, quarentena] = await Promise.all([novoDoc(empA, 'liberado'), novoDoc(empB, 'liberado'), novoDoc(empA, 'quarentena')]);
+    const corpo = (documentoId: string) => ({
+      documentoId, cnpj: '12.345.678/0001-95', orgao: 'Prefeitura de Exemplo', uf: 'PR', municipio: 'Curitiba', numero: '12/2026',
+      objeto: 'Aquisição de veículos para a saúde', abertura: '2026-12-20T10:00:00-03:00', link: null,
+    });
+    const url = (e: string) => `/empresas/${e}/importacoes/arquivo`;
+    await http().post(url(empA)).set(bearer(b)).send(corpo(docA2)).expect(404); // B pela empresa de A
+    await http().post(url(empB)).set(bearer(b)).send(corpo(docA2)).expect(404); // documento de A pela empresa de B
+    await http().post(url(empA)).set(bearer(semEditais)).send(corpo(docA2)).expect(404);
+    await http().post(url(empA)).set(bearer(a)).send(corpo(docB2)).expect(404); // documento de B pela empresa de A
+    await http().post(url(empA)).set(bearer(a)).send(corpo(crypto.randomUUID())).expect(404);
+    await http().post(url(empA)).set(bearer(a)).send(corpo(docA)).expect(400); // CND não é edital
+    await http().post(url(empA)).set(bearer(a)).send(corpo(quarentena)).expect(400);
+    await http().post(url(empA)).set(bearer(a)).send({ ...corpo(docA2), abertura: '20/12/2026' }).expect(400);
+    await http().post(url(empA)).set(bearer(a)).send({ ...corpo(docA2), link: 'http://inseguro.exemplo' }).expect(400);
+    const r = (await http().post(url(empA)).set(bearer(a)).send(corpo(docA2)).expect(202)).body as { importacaoId: string };
+    const lista = (await http().get(`/empresas/${empA}/importacoes`).set(bearer(a)).expect(200)).body as { id: string; tipo: string }[];
+    expect(lista.find((i) => i.id === r.importacaoId)?.tipo).toBe('upload');
+    expect(JSON.stringify((await http().get(`/empresas/${empB}/importacoes`).set(bearer(b)).expect(200)).body)).not.toContain(r.importacaoId);
+  });
+
   it('importação e pesquisa manual: B não age pela empresa de A; host fora da lista é recusado', async () => {
     await admin.query(`update ops.fontes set ativa = true where slug = 'pncp'`);
     try {
