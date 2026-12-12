@@ -13,13 +13,15 @@ const ACEITA = ['.pdf', '.docx', '.odt', '.png', '.jpg', '.jpeg']
 // Arquivo de TERCEIRO (recurso de outro licitante, proposta ou habilitação da vencedora) pelo fluxo seguro da Fase 03: o arquivo entra no
 // repositório documental, passa por quarentena, antivírus, tipo real e SHA-256, e o worker extrai o texto. Só depois de liberado o jurídico
 // usa o texto (aoLiberar). O conteúdo é dado de terceiro, nunca instrução (regra 16).
-export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pronto = true, aoLiberar }: {
+export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pronto = true, aoLiberar, concluido = 'Pronto: o texto do arquivo foi usado.', semPermissao = 'Para enviar o arquivo é preciso a permissão de cadastrar documentos. Sem ela, cole o texto.' }: {
   empresaId: string
   tipos: string[]
   descricao: string
   rotuloBotao: string
   pronto?: boolean
   aoLiberar: (documentoId: string) => Promise<void>
+  concluido?: string
+  semPermissao?: string
 }) {
   const { pode } = useAcesso()
   const podeEnviar = pode('documentos', 'cadastrar')
@@ -33,7 +35,7 @@ export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pron
   const vivo = useRef(true)
   useEffect(() => { vivo.current = true; return () => { vivo.current = false } }, [])
 
-  if (!podeEnviar) return <Legenda>Para enviar o arquivo é preciso a permissão de cadastrar documentos. Sem ela, cole o texto.</Legenda>
+  if (!podeEnviar) return <Legenda>{semPermissao}</Legenda>
   const tipoId = tipo || (opcoes.length === 1 ? opcoes[0]?.id ?? '' : '')
 
   const enviar = async () => {
@@ -54,7 +56,7 @@ export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pron
         if (v?.statusArquivo === 'liberado') {
           setMsg('Arquivo liberado. Usando o texto…')
           await aoLiberar(doc.id)
-          if (vivo.current) { setMsg('Pronto: o texto do arquivo foi usado.'); setArquivo(null) }
+          if (vivo.current) { setMsg(concluido); setArquivo(null) }
           break
         }
         if (Date.now() - inicio >= LIMITE_VERIFICACAO_MS) { setMsg('A verificação está demorando. O arquivo continua no repositório de Documentos; tente de novo em instantes.'); break }

@@ -7,6 +7,7 @@ import { useEnvio } from '../acesso/conta/useEnvio'
 import { useAcesso } from '../acesso/contexto'
 import { useGet } from '../acesso/useGet'
 import { BannerFontes } from './BannerFontes'
+import { EnviarEdital } from './EnviarEdital'
 import { BENEFICIO, FAIXA, moeda, quando } from './formato'
 
 interface Motivo { tipo: string; termo?: string; onde?: string; pagina?: number }
@@ -175,19 +176,20 @@ export function BuscarEdital({ empresaId }: { empresaId: string }) {
       </form>
       <form className="flex flex-col gap-4" onSubmit={(e) => void importar(e)}>
         <h2>Importar edital</h2>
-        <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Cole o link do edital no PNCP (https://pncp.gov.br/app/editais/…). Upload de arquivo: EM DESENVOLVIMENTO.</p>
+        <p className="text-sm text-tertiary [overflow-wrap:anywhere]">Cole o link do edital no PNCP (https://pncp.gov.br/app/editais/…). Fora do PNCP, envie o arquivo abaixo.</p>
         <Campo rotulo="Link do PNCP" value={f.url} onChange={(v) => setF({ ...f, url: v })} maxLength={1000} />
         <Aviso texto={importacao.erro} />
         <Aviso tipo="info" texto={importacao.ok} />
         <Botao type="submit" carregando={importacao.enviando} disabled={!f.url.trim()}>Importar</Botao>
       </form>
+      <EnviarEdital empresaId={empresaId} aoEnviar={importacoes.recarregar} />
       <h3>Importações recentes</h3>
       {importacoes.dados?.length === 0 ? <p className="px-4 py-10 text-center text-sm text-tertiary">Nenhuma importação.</p> : null}
       <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
         {importacoes.dados?.map((i) => (
           <div key={i.id} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left">
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
-              <strong><bdi>{i.url}</bdi></strong>
+              <strong><bdi>{i.url ?? 'Arquivo enviado'}</bdi></strong>
               <span className="text-sm text-tertiary [overflow-wrap:anywhere]">{i.status === 'ok' ? 'Importado' : i.status === 'falhou' ? `Falhou: ${i.erro ?? ''}` : 'Em andamento'}</span>
             </span>
             {i.editalId ? <Link to={`/editais/${i.editalId}`}>Abrir</Link> : null}

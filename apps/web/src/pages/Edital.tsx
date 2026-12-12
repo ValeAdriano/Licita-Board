@@ -10,7 +10,7 @@ import { BENEFICIO, moeda, quando } from '../features/pesquisa/formato'
 import { Aviso, Botao, CabecalhoPagina, Campo, Cartao, Etiqueta, Legenda, Pagina } from '../ui'
 
 interface Item { id: string; numeroItem: number; descricao: string; quantidade: string | null; unidadeMedida: string | null; valorUnitario: string | null; valorTotal: string | null; beneficio: string; retirado: boolean }
-interface Arquivo { id: string; tipo: string; titulo: string | null; urlOrigem: string; statusArquivo: string; motivo: string | null; tamanho: string | null; paginas: number | null; statusExtracao: string; arquivoPaiId: string | null; statusCompactado: 'extraido' | 'pendente' | 'recusado' | null; motivoCompactado: string | null }
+interface Arquivo { id: string; tipo: string; titulo: string | null; urlOrigem: string | null; statusArquivo: string; motivo: string | null; tamanho: string | null; paginas: number | null; statusExtracao: string; arquivoPaiId: string | null; statusCompactado: 'extraido' | 'pendente' | 'recusado' | null; motivoCompactado: string | null }
 interface Versao { versao: number; coletadaEm: string; camposAlterados: string[] }
 interface Edital {
   id: string; idExterno: string; numeroEdital: string | null; modalidade: string | null; objeto: string; valorEstimado: string | null; situacao: string | null
@@ -35,19 +35,20 @@ export default function PaginaEdital() {
   if (e.erro) return <p className="px-4 py-10 text-center text-sm text-tertiary">Edital não encontrado ou sem permissão.</p>
   if (!e.dados) return <p role="status" className="text-sm text-tertiary [overflow-wrap:anywhere]">Carregando…</p>
   const d = e.dados
+  const enviado = d.idExterno.startsWith('manual:') // upload manual (spec 04 §13): nada aqui é registro oficial
   return (
     <Pagina larga>
       <Link to="/oportunidades">← Oportunidades</Link>
       <BannerFontes />
       <CabecalhoPagina
         titulo={d.orgao}
-        subtitulo={`${d.municipio ?? '—'}/${d.uf ?? '—'} · ${d.modalidade ?? '—'} · nº ${d.numeroEdital ?? '—'} · versão ${d.versaoAtual}${d.origem === 'manual' ? ' · importado manualmente' : ''}`}
+        subtitulo={`${d.municipio ?? '—'}/${d.uf ?? '—'} · ${d.modalidade ?? '—'} · nº ${d.numeroEdital ?? '—'} · versão ${d.versaoAtual}${enviado ? ' · enviado manualmente (dados informados por quem enviou, não conferidos)' : d.origem === 'manual' ? ' · importado manualmente' : ''}`}
         acoes={
           <>
             {empresa && pode('agenda', 'cadastrar') ? (
               <Botao carregando={acomp.enviando} onClick={() => void acomp.enviar(async () => { const r = await chamar<{ id: string }>('POST', `/empresas/${empresa.empresaId}/acompanhamentos`, { editalId: d.id }); void navegar(`/agenda/acompanhamentos/${r.id}`) })}>Acompanhar na agenda</Botao>
             ) : null}
-            {d.linkOrigem ? <Botao variante="secundario" onClick={() => window.open(d.linkOrigem ?? '', '_blank', 'noopener,noreferrer')}>Registro oficial no PNCP<span className="sr-only"> (abre em nova aba)</span></Botao> : null}
+            {d.linkOrigem ? <Botao variante="secundario" onClick={() => window.open(d.linkOrigem ?? '', '_blank', 'noopener,noreferrer')}>{enviado ? 'Link informado no envio (não verificado)' : 'Registro oficial no PNCP'}<span className="sr-only"> (abre em nova aba)</span></Botao> : null}
             {d.linkPortal ? <Botao variante="secundario" onClick={() => window.open(d.linkPortal ?? '', '_blank', 'noopener,noreferrer')}>Portal de origem<span className="sr-only"> (abre em nova aba)</span></Botao> : null}
           </>
         }

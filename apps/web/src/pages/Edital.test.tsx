@@ -16,7 +16,7 @@ describe('Arquivos do edital', () => {
     vi.mocked(chamar).mockImplementation(async (_metodo, caminho) => {
       if (caminho === '/pesquisa/estado') return []
       if (caminho === '/editais/e1') return {
-        id: 'e1', orgao: 'Órgão fictício', objeto: 'Compra fictícia', versaoAtual: 1,
+        id: 'e1', idExterno: 'PNCP-1', orgao: 'Órgão fictício', objeto: 'Compra fictícia', versaoAtual: 1,
         itens: [], versoes: [], arquivos: [
           arquivo('filho1', 'edital.pdf', { arquivoPaiId: 'zip' }),
           arquivo('comum', 'aviso.pdf'),
@@ -47,5 +47,22 @@ describe('Arquivos do edital', () => {
     const comum = screen.getByText('aviso.pdf').closest('li')!
     expect(within(comum).queryByText(/Compactado:|Dentro de/)).not.toBeInTheDocument()
     expect(within(comum).getByRole('button', { name: 'Baixar' })).toBeInTheDocument()
+  })
+})
+
+describe('Edital enviado manualmente', () => {
+  it('avisa que os dados não foram conferidos e nunca chama o link de oficial', async () => {
+    vi.mocked(chamar).mockImplementation(async (_metodo, caminho) => {
+      if (caminho === '/pesquisa/estado') return []
+      if (caminho === '/editais/e2') return {
+        id: 'e2', idExterno: 'manual:abc', origem: 'manual', orgao: 'Prefeitura fictícia', objeto: 'Compra fictícia', versaoAtual: 1,
+        linkOrigem: 'https://prefeitura.exemplo.gov.br/edital', itens: [], versoes: [], arquivos: [arquivo('a1', 'Edital (enviado manualmente)', { urlOrigem: null })],
+      }
+      throw new Error(`Rota inesperada: ${caminho}`)
+    })
+    render(<MemoryRouter initialEntries={['/editais/e2']}><Routes><Route path="/editais/:id" element={<PaginaEdital />} /></Routes></MemoryRouter>)
+    expect(await screen.findByText(/enviado manualmente \(dados informados por quem enviou, não conferidos\)/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Link informado no envio \(não verificado\)/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Registro oficial/)).toBeNull()
   })
 })
