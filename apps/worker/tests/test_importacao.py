@@ -1,5 +1,6 @@
 """Importação manual pelo link do PNCP (Fase 04): mesmo resultado da coleta, sem duplicar."""
 
+import json
 import os
 import uuid
 from typing import Any
@@ -70,3 +71,128 @@ def test_endereco_desconhecido_ou_edital_inexistente_falha_com_motivo(
     assert importar(conn, j, FakeHttp()) == "falhou"
     assert "não encontrado" in _admin("select erro from priv.importacoes where id = %s", j)[0][0]
     assert _n("select count(*) from pub.editais") == 0
+
+
+# --- upload manual (spec 04 §13, Q-13b) ---------------------------------------------------------------
+SHA = "b" * 64
+
+
+class FakeS3:
+    def __init__(self) -> None:
+        self.copias: list[tuple[str, str]] = []
+
+    def ler(self, chave: str) -> bytes:
+        raise AssertionError("o upload não relê o arquivo")
+
+    def copiar(self, origem: str, destino: str) -> None:
+        self.copias.append((origem, destino))
+
+    def apagar(self, chave: str) -> None:
+        raise AssertionError("nada é apagado")
+
+
+def _documento(empresa: str, status: str = "liberado", sha: str = SHA) -> tuple[str, str]:
+    doc = _admin(
+        "insert into priv.documentos (empresa_id, tipo_id, descricao, sem_vencimento) "
+        "select %s, id, 'Edital enviado', true from pub.tipos_documento where slug = 'edital_manual' returning id",
+        empresa,
+    )[0][0]
+    ver = _admin(
+        "insert into priv.documento_versoes (empresa_id, documento_id, versao, arquivo_chave, nome_original, status_arquivo, sha256, tamanho, tipo_real) "
+        "values (%s, %s, 1, %s, 'edital.pdf', %s, %s, 1234, 'application/pdf') returning id",
+        empresa,
+        doc,
+        f"quarentena/{uuid.uuid4()}",
+        status,
+        sha,
+    )[0][0]
+    return str(doc), str(ver)
+
+
+def _pedir_upload(empresa: str, doc: str, versao: str, orgao: str = "Prefeitura de Exemplo") -> str:
+    dados = json.dumps(
+        {"versao_id": versao, "cnpj": "12345678000195", "orgao": orgao, "uf": "PR", "municipio": "Curitiba",
+         "numero": "12/2026", "objeto": "Aquisição de veículos para a saúde", "abertura": "2026-12-20T10:00:00-03:00",
+         "link": "https://prefeitura.exemplo.gov.br/edital/1"}
+    )  # fmt: skip
+    r = _admin(
+        "insert into priv.importacoes (empresa_id, tipo, documento_id, dados) values (%s, 'upload', %s, %s::jsonb) returning id",
+        empresa,
+        doc,
+        dados,
+    )
+    return str(r[0][0])
+
+
+@pytest.fixture
+def docs(empresa: str) -> Any:
+    yield
+    _admin("delete from priv.importacoes")
+    _admin("delete from priv.documento_versoes where empresa_id = %s", empresa)
+    _admin("delete from priv.documentos where empresa_id = %s", empresa)
+
+
+def test_upload_vira_edital_manual_publico_e_nao_duplica(
+    conn: Any, empresa: str, docs: None
+) -> None:
+    s3 = FakeS3()
+    doc, ver = _documento(empresa)
+    assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), s3) == "novo"
+    ed = _admin(
+        "select e.id, f.slug, e.id_externo, e.origem, e.numero_edital, e.link_origem, e.data_encerramento_propostas is not null, o.razao_social, o.uf "
+        "from pub.editais e join ops.fontes f on f.id = e.fonte_id join pub.orgaos o on o.id = e.orgao_id"
+    )
+    [(eid, fonte, id_externo, origem, numero, link, tem_abertura, orgao, uf)] = ed
+    assert (fonte, id_externo, origem, numero, tem_abertura, orgao, uf) == (
+        "manual",
+        f"manual:{SHA}",
+        "manual",
+        "12/2026",
+        True,
+        "Prefeitura de Exemplo",
+        "PR",
+    )
+    assert link == "https://prefeitura.exemplo.gov.br/edital/1"
+    chave = f"editais/{eid}/{SHA}"
+    assert _admin(
+        "select tipo, status_arquivo, arquivo_chave, url_origem, sha256 from pub.edital_arquivos where edital_id = %s",
+        eid,
+    ) == [("edital", "liberado", chave, None, SHA)]
+    assert len(s3.copias) == 1 and s3.copias[0][1] == chave
+    assert _n("select count(*) from ops.jobs where tipo = 'extrair_texto'") == 1
+    assert _n("select count(*) from ops.jobs where tipo = 'avaliar_relevancia'") == 1
+    assert _n("select count(*) from pub.edital_versoes") == 1
+    assert _admin("select status, edital_id from priv.importacoes")[0] == ("ok", eid)
+    # o mesmo arquivo de novo: aponta o edital existente
+    assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), s3) == "igual"
+    assert _n("select count(*) from pub.editais") == 1
+    assert _n("select count(*) from pub.edital_arquivos") == 1
+
+
+def test_upload_nunca_altera_orgao_ja_conhecido(conn: Any, empresa: str, docs: None) -> None:
+    _admin(
+        "insert into pub.orgaos (cnpj, razao_social, uf, municipio) values ('12345678000195', 'Órgão Oficial', 'SC', 'Joinville')"
+    )
+    doc, ver = _documento(empresa)
+    importar(conn, _pedir_upload(empresa, doc, ver, orgao="Nome Digitado"), FakeHttp(), FakeS3())
+    assert _admin("select razao_social, uf from pub.orgaos") == [("Órgão Oficial", "SC")]
+
+
+def test_upload_com_versao_nao_liberada_ou_alheia_falha(
+    conn: Any, empresa: str, docs: None
+) -> None:
+    doc, ver = _documento(empresa, status="bloqueado", sha="c" * 64)
+    assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), FakeS3()) == "falhou"
+    # versão de outro documento (payload forjado): o worker confere documento e empresa
+    doc2, _ = _documento(empresa, sha="d" * 64)
+    assert importar(conn, _pedir_upload(empresa, doc2, ver), FakeHttp(), FakeS3()) == "falhou"
+    assert _n("select count(*) from pub.editais") == 0
+    assert (
+        _admin("select erro from priv.importacoes order by created_at limit 1")[0][0]
+        == "arquivo não liberado"
+    )
+
+
+def test_upload_sem_armazenamento_falha_com_motivo(conn: Any, empresa: str, docs: None) -> None:
+    doc, ver = _documento(empresa)
+    assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), None) == "falhou"

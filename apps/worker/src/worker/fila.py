@@ -411,7 +411,7 @@ class Handlers:
             list(f["hosts_permitidos"]),
             float(f["parametros"].get("requisicoes_por_segundo", 2)),
         )
-        importar(conn, str(job["payload"]["importacao_id"]), http)
+        importar(conn, str(job["payload"]["importacao_id"]), http, self._s3)
 
     def avaliar_relevancia(self, conn: psycopg.Connection[Any], job: Job) -> None:
         avaliar_edital(conn, str(job["payload"]["edital_id"]))
