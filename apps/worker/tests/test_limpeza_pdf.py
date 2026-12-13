@@ -141,3 +141,22 @@ def test_salto_para_pagina_nao_passa_nem_leva_objeto_orfao_com_acao() -> None:
     limpo = limpar_pdf(b.getvalue())
     assert "/Annots" not in PdfReader(io.BytesIO(limpo)).pages[0]
     assert b"Fulano" not in limpo and b"JavaScript" not in limpo
+
+
+def test_anexo_pendurado_nos_recursos_e_esvaziado() -> None:
+    w = PdfWriter()
+    pg = w.add_blank_page(200, 200)
+    arq = DecodedStreamObject()
+    arq.set_data(b"planilha de custos da Empresa X")
+    arq.update(_d(Type=NameObject("/EmbeddedFile")))
+    fs = _d(
+        Type=NameObject("/Filespec"), F=TextStringObject("custos.xlsx"), EF=_d(F=w._add_object(arq))
+    )
+    pg[NameObject("/Resources")] = _d(
+        XObject=_d(X1=w._add_object(fs)),
+        Font=_d(F1=_d(Type=NameObject("/Font"), FS=w._add_object(fs))),
+    )
+    b = io.BytesIO()
+    w.write(b)
+    limpo = limpar_pdf(b.getvalue())
+    assert b"Empresa X" not in limpo and b"custos" not in limpo

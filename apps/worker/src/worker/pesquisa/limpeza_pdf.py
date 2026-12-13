@@ -13,7 +13,14 @@ import sys
 from typing import Any
 
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ArrayObject, DictionaryObject, FloatObject, NameObject, TextStringObject
+from pypdf.generic import (
+    ArrayObject,
+    DictionaryObject,
+    FloatObject,
+    NameObject,
+    StreamObject,
+    TextStringObject,
+)
 
 MAX_PAGINAS = 3000
 LIMITE_SEGUNDOS = 120
@@ -30,8 +37,14 @@ _SUJOS = (
     "/A",
     "/JS",
     "/OpenAction",
-    "/EmbeddedFile",
+    "/EF",
+    "/RF",
+    "/FS",
+    "/Annots",
+    "/Names",
+    "/AcroForm",
 )
+_ARQUIVOS = {"/Filespec", "/EmbeddedFile"}
 
 
 class PdfRecusado(ValueError):
@@ -88,6 +101,11 @@ def _limpar_grafo(raiz: Any) -> None:
             continue
         vistos.add(id(obj))
         if isinstance(obj, DictionaryObject):  # StreamObject também é DictionaryObject
+            if obj.get("/Type") in _ARQUIVOS:  # anexo pendurado sob outro nome: esvazia
+                obj.clear()
+                if isinstance(obj, StreamObject):
+                    obj.set_data(b"")
+                continue
             for k in _SUJOS:
                 obj.pop(k, None)
             pilha.extend(v for k, v in obj.items() if k != "/Parent")
