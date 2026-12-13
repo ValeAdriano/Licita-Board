@@ -83,3 +83,32 @@ def test_pdf_com_senha_e_recusado() -> None:
     w.write(b)
     with pytest.raises(PdfRecusado):
         limpar_pdf(b.getvalue())
+
+
+def test_link_com_acao_encadeada_ou_esquema_perigoso_e_metadado_fundo_no_grafo() -> None:
+    w = PdfWriter()
+    pg = w.add_blank_page(200, 200)
+    js = _d(S=NameObject("/JavaScript"), JS=TextStringObject("app.alert(1)"))
+    uri = _d(S=NameObject("/URI"), URI=TextStringObject("https://exemplo.gov.br"), Next=js)
+    ruim = _d(S=NameObject("/URI"), URI=TextStringObject("javascript:alert(1)"))
+    anots = [_d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), A=a) for a in (uri, ruim)]
+    pg[NameObject("/Annots")] = ArrayObject([w._add_object(a) for a in anots])
+    xmp = w._add_object(DecodedStreamObject())
+    fundo = DecodedStreamObject()
+    fundo.update(_d(Type=NameObject("/XObject"), Subtype=NameObject("/Form"), Metadata=xmp,
+                    BBox=ArrayObject([NumberObject(0)] * 4)))  # fmt: skip
+    smask = _d(Type=NameObject("/Mask"), G=w._add_object(fundo))
+    pg[NameObject("/Resources")] = _d(
+        Pattern=_d(P1=w._add_object(_d(PatternType=NumberObject(1), PieceInfo=_d()))),
+        ExtGState=_d(G1=_d(SMask=smask)),
+        Font=_d(F1=_d(Type=NameObject("/Font"), Metadata=xmp)),
+    )
+    b = io.BytesIO()
+    w.write(b)
+    r = PdfReader(io.BytesIO(limpar_pdf(b.getvalue())))
+    [link] = [a.get_object() for a in r.pages[0]["/Annots"]]
+    assert dict(link["/A"]) == {"/S": "/URI", "/URI": "https://exemplo.gov.br"}  # sem /Next
+    rec = r.pages[0]["/Resources"]
+    assert "/PieceInfo" not in rec["/Pattern"]["/P1"].get_object()
+    assert "/Metadata" not in rec["/ExtGState"]["/G1"]["/SMask"]["/G"].get_object()
+    assert "/Metadata" not in rec["/Font"]["/F1"]
