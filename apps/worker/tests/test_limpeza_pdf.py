@@ -35,8 +35,8 @@ def pdf_sujo() -> bytes:
            Contents=TextStringObject("nota")),
         _d(Type=NameObject("/Annot"), Subtype=NameObject("/FileAttachment"),
            FS=_d(Type=NameObject("/Filespec"), F=TextStringObject("custos.xlsx"))),
-        _d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), A=js),
-        _d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), T=TextStringObject("Fulano"),
+        _d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), Rect=ArrayObject([NumberObject(0), NumberObject(0), NumberObject(10), NumberObject(10)]), A=js),
+        _d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), Rect=ArrayObject([NumberObject(0), NumberObject(0), NumberObject(10), NumberObject(10)]), T=TextStringObject("Fulano"),
            A=_d(S=NameObject("/URI"), URI=TextStringObject("https://exemplo.gov.br"))),
     ]  # fmt: skip
     pg[NameObject("/Annots")] = ArrayObject([w._add_object(a) for a in anots])
@@ -91,7 +91,17 @@ def test_link_com_acao_encadeada_ou_esquema_perigoso_e_metadado_fundo_no_grafo()
     js = _d(S=NameObject("/JavaScript"), JS=TextStringObject("app.alert(1)"))
     uri = _d(S=NameObject("/URI"), URI=TextStringObject("https://exemplo.gov.br"), Next=js)
     ruim = _d(S=NameObject("/URI"), URI=TextStringObject("javascript:alert(1)"))
-    anots = [_d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), A=a) for a in (uri, ruim)]
+    anots = [
+        _d(
+            Type=NameObject("/Annot"),
+            Subtype=NameObject("/Link"),
+            Rect=ArrayObject(
+                [NumberObject(0), NumberObject(0), NumberObject(10), NumberObject(10)]
+            ),
+            A=a,
+        )
+        for a in (uri, ruim)
+    ]
     pg[NameObject("/Annots")] = ArrayObject([w._add_object(a) for a in anots])
     xmp = w._add_object(DecodedStreamObject())
     fundo = DecodedStreamObject()
@@ -112,3 +122,22 @@ def test_link_com_acao_encadeada_ou_esquema_perigoso_e_metadado_fundo_no_grafo()
     assert "/PieceInfo" not in rec["/Pattern"]["/P1"].get_object()
     assert "/Metadata" not in rec["/ExtGState"]["/G1"]["/SMask"]["/G"].get_object()
     assert "/Metadata" not in rec["/Font"]["/F1"]
+
+
+def test_salto_para_pagina_nao_passa_nem_leva_objeto_orfao_com_acao() -> None:
+    w = PdfWriter()
+    pg = w.add_blank_page(200, 200)
+    orfa = w._add_object(_d(Type=NameObject("/Page"), Metadata=_d(Author=TextStringObject("Fulano")),
+                            AA=_d(O=_d(S=NameObject("/JavaScript"), JS=TextStringObject("app.alert(1)")))))  # fmt: skip
+    rect = ArrayObject([NumberObject(0), NumberObject(0), NumberObject(10), NumberObject(10)])
+    anots = [
+        _d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), Rect=rect, Dest=ArrayObject([orfa, NameObject("/Fit")])),
+        _d(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), Rect=rect,
+           A=_d(S=NameObject("/GoTo"), D=ArrayObject([orfa, NameObject("/Fit")]))),
+    ]  # fmt: skip
+    pg[NameObject("/Annots")] = ArrayObject([w._add_object(a) for a in anots])
+    b = io.BytesIO()
+    w.write(b)
+    limpo = limpar_pdf(b.getvalue())
+    assert "/Annots" not in PdfReader(io.BytesIO(limpo)).pages[0]
+    assert b"Fulano" not in limpo and b"JavaScript" not in limpo

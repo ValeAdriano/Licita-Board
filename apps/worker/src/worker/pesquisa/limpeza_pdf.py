@@ -13,7 +13,7 @@ import sys
 from typing import Any
 
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ArrayObject, DictionaryObject, NameObject, TextStringObject
+from pypdf.generic import ArrayObject, DictionaryObject, FloatObject, NameObject, TextStringObject
 
 MAX_PAGINAS = 3000
 LIMITE_SEGUNDOS = 120
@@ -21,41 +21,61 @@ LIMITE_MEMORIA = 1024 * 1024 * 1024
 
 _PAGINA = {"/Type", "/Parent", "/Resources", "/MediaBox", "/CropBox", "/BleedBox", "/TrimBox", "/ArtBox",
            "/Rotate", "/Contents", "/Annots", "/UserUnit", "/Group"}  # fmt: skip
-_LINK = {"/Type", "/Subtype", "/Rect", "/Border", "/QuadPoints", "/Dest"}
-_SUJOS = ("/Metadata", "/PieceInfo", "/LastModified")
+# identidade e conteúdo ativo: saem de qualquer objeto alcançável pela página
+_SUJOS = (
+    "/Metadata",
+    "/PieceInfo",
+    "/LastModified",
+    "/AA",
+    "/A",
+    "/JS",
+    "/OpenAction",
+    "/EmbeddedFile",
+)
 
 
 class PdfRecusado(ValueError):
     """PDF ilegível, com senha, grande demais ou que demorou demais: nunca publica o original."""
 
 
-def _acao_limpa(acao: Any) -> DictionaryObject | None:
-    """Ação refeita do zero: só `/URI` http(s) ou `/GoTo`; nunca leva `/Next` nem outra chave."""
-    acao = acao.get_object()
-    if acao.get("/S") == "/URI":
-        uri = acao.get("/URI")
-        if isinstance(uri, (str, bytes)) and str(uri).lower().startswith(("https://", "http://")):
-            return _dic(S=NameObject("/URI"), URI=TextStringObject(str(uri)))
-    if acao.get("/S") == "/GoTo" and acao.get("/D") is not None:
-        return _dic(S=NameObject("/GoTo"), D=acao["/D"])
-    return None
+def _numeros(v: Any) -> ArrayObject | None:
+    v = v.get_object() if v is not None else None
+    if not isinstance(v, ArrayObject) or not all(
+        isinstance(n.get_object(), (int, float)) for n in v
+    ):
+        return None
+    return ArrayObject([FloatObject(n.get_object()) for n in v])
+
+
+def _link_limpo(a: Any) -> DictionaryObject | None:
+    """Link refeito do zero: só para site http(s), com retângulo numérico. Salto para página não passa
+    (o destino pode apontar para objeto arbitrário com ação), nem `/Next` ou qualquer outra chave."""
+    anot = a.get_object()
+    acao = anot.get("/A")
+    acao = acao.get_object() if acao is not None else None
+    if (
+        anot.get("/Subtype") != "/Link"
+        or not isinstance(acao, DictionaryObject)
+        or acao.get("/S") != "/URI"
+    ):
+        return None
+    uri, rect = acao.get("/URI"), _numeros(anot.get("/Rect"))
+    if (
+        not isinstance(uri, str)
+        or not uri.lower().startswith(("https://", "http://"))
+        or rect is None
+    ):
+        return None
+    link = _dic(Type=NameObject("/Annot"), Subtype=NameObject("/Link"), Rect=rect,
+                A=_dic(S=NameObject("/URI"), URI=TextStringObject(uri)))  # fmt: skip
+    for k in ("/Border", "/QuadPoints"):
+        if (n := _numeros(anot.get(k))) is not None:
+            link[NameObject(k)] = n
+    return link
 
 
 def _dic(**kv: Any) -> DictionaryObject:
     return DictionaryObject({NameObject("/" + k): v for k, v in kv.items()})
-
-
-def _link_limpo(a: Any) -> DictionaryObject | None:
-    anot = a.get_object()
-    if anot.get("/Subtype") != "/Link":
-        return None
-    link = DictionaryObject({NameObject(k): v for k, v in anot.items() if k in _LINK})
-    if "/A" in anot:
-        acao = _acao_limpa(anot["/A"])
-        if acao is None:
-            return None
-        link[NameObject("/A")] = acao
-    return link
 
 
 def _limpar_grafo(raiz: Any) -> None:
@@ -93,6 +113,7 @@ def limpar_pdf(dados: bytes) -> bytes:
             pg.pop("/Annots", None)
         _limpar_grafo(pg.get("/Resources"))
         _limpar_grafo(pg.get("/Group"))
+        _limpar_grafo(pg.get("/Contents"))
     w.metadata = None
     w.compress_identical_objects(remove_duplicates=False, remove_unreferenced=True)
     saida = io.BytesIO()
