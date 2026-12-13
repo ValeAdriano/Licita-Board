@@ -1,5 +1,6 @@
 """Importação manual pelo link do PNCP (Fase 04): mesmo resultado da coleta, sem duplicar."""
 
+import hashlib
 import json
 import os
 import uuid
@@ -8,6 +9,7 @@ from typing import Any
 import pytest
 
 from tests.test_coleta import AGORA, _admin, _execucao, _n, conn  # noqa: F401
+from tests.test_limpeza_pdf import pdf_sujo
 from tests.test_pncp import FakeHttp
 from worker.pesquisa.coleta import coletar
 from worker.pesquisa.importacao import importar
@@ -77,15 +79,22 @@ def test_endereco_desconhecido_ou_edital_inexistente_falha_com_motivo(
 SHA = "b" * 64
 
 
+PDF = pdf_sujo()
+
+
 class FakeS3:
-    def __init__(self) -> None:
-        self.copias: list[tuple[str, str]] = []
+    def __init__(self, dados: bytes = PDF) -> None:
+        self.dados = dados
+        self.gravados: dict[str, bytes] = {}
 
     def ler(self, chave: str) -> bytes:
-        raise AssertionError("o upload não relê o arquivo")
+        return self.dados
 
     def copiar(self, origem: str, destino: str) -> None:
-        self.copias.append((origem, destino))
+        raise AssertionError("o upload não copia o original")
+
+    def gravar(self, chave: str, dados: bytes) -> None:
+        self.gravados[chave] = dados
 
     def apagar(self, chave: str) -> None:
         raise AssertionError("nada é apagado")
@@ -148,12 +157,13 @@ def test_upload_vira_edital_manual_publico_e_nao_duplica(
     )  # fmt: skip
     assert id_externo.startswith("manual:") and len(id_externo) == 7 + 64
     assert link == "https://prefeitura.exemplo.gov.br/edital/1"
-    chave = f"editais/{eid}/{SHA}"
+    [(chave, gravado)] = s3.gravados.items()
+    sha = hashlib.sha256(gravado).hexdigest()
+    assert chave == f"editais/{eid}/{sha}" and b"Fulano" not in gravado  # publicado sem metadados
     assert _admin(
-        "select tipo, status_arquivo, arquivo_chave, url_origem, sha256 from pub.edital_arquivos where edital_id = %s",
+        "select tipo, status_arquivo, arquivo_chave, url_origem, sha256, tamanho from pub.edital_arquivos where edital_id = %s",
         eid,
-    ) == [("edital", "liberado", chave, None, SHA)]
-    assert len(s3.copias) == 1 and s3.copias[0][1] == chave
+    ) == [("edital", "liberado", chave, None, sha, len(gravado))]
     assert _n("select count(*) from ops.jobs where tipo = 'extrair_texto'") == 1
     assert _n("select count(*) from ops.jobs where tipo = 'avaliar_relevancia'") == 1
     assert _n("select count(*) from pub.edital_versoes") == 1
@@ -220,7 +230,7 @@ def test_mesmo_arquivo_com_abertura_diferente_vira_outro_edital(
 
 
 class S3QueFalha(FakeS3):
-    def copiar(self, origem: str, destino: str) -> None:
+    def gravar(self, chave: str, dados: bytes) -> None:
         raise OSError("S3 fora do ar")
 
 
@@ -235,3 +245,32 @@ def test_falha_na_copia_nao_deixa_edital_e_a_nova_tentativa_retoma(
     assert _admin("select status from priv.importacoes where id = %s", iid)[0][0] == "processando"
     assert importar(conn, iid, FakeHttp(), FakeS3()) == "novo"  # o job voltou à fila e retoma
     assert _admin("select status from priv.importacoes where id = %s", iid)[0][0] == "ok"
+
+
+class S3QueNaoLe(FakeS3):
+    def ler(self, chave: str) -> bytes:
+        raise OSError("S3 fora do ar")
+
+
+def test_falha_ao_ler_o_arquivo_sobe_e_o_pedido_fica_para_retomar(
+    conn: Any, empresa: str, docs: None
+) -> None:
+    doc, ver = _documento(empresa)
+    iid = _pedir_upload(empresa, doc, ver)
+    with pytest.raises(OSError):
+        importar(conn, iid, FakeHttp(), S3QueNaoLe())
+    assert _admin("select status from priv.importacoes where id = %s", iid)[0][0] == "processando"
+    assert _n("select count(*) from pub.editais") == 0
+
+
+def test_upload_que_nao_e_pdf_ou_pdf_ilegivel_falha_sem_publicar(
+    conn: Any, empresa: str, docs: None
+) -> None:
+    doc, ver = _documento(empresa)
+    assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), FakeS3(b"lixo")) == "falhou"
+    _admin("update priv.documento_versoes set tipo_real = 'image/png' where id = %s", ver)
+    assert importar(conn, _pedir_upload(empresa, doc, ver), FakeHttp(), FakeS3()) == "falhou"
+    assert _n("select count(*) from pub.editais") == 0
+    assert {r[0] for r in _admin("select erro from priv.importacoes")} == {
+        "não foi possível ler o PDF para retirar os metadados", "o edital enviado tem de ser PDF"
+    }  # fmt: skip

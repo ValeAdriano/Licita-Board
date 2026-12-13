@@ -4,10 +4,12 @@ O que vale é a linha de `priv.importacoes` (a URL já passou pela lista de host
 traz o id. Por link, só o PNCP é reconhecido; o resultado é o mesmo da coleta (mesma chave oficial): importar
 duas vezes, ou algo que a coleta já trouxe, não duplica. Por upload (spec 04 §13), o arquivo já liberado pela
 Fase 03 vira edital da fonte `manual` com chave `manual:<sha256>`; órgão já conhecido nunca é alterado (T10).
+Só PDF, publicado reescrito por `limpeza_pdf` (sem o que revela quem enviou nem conteúdo ativo).
 """
 
 import hashlib
 import json
+import logging
 import re
 from typing import Any
 
@@ -17,8 +19,10 @@ from psycopg.rows import dict_row
 from worker.connectors.pncp import ConectorPNCP, Http
 from worker.documentos import Armazenamento
 from worker.pesquisa.coleta import enfileirar_etapas
+from worker.pesquisa.limpeza_pdf import PdfRecusado, limpar_em_processo
 from worker.pesquisa.repositorio import gravar
 
+log = logging.getLogger("worker.importacao")
 _PNCP = re.compile(r"^https://pncp\.gov\.br/app/editais/(\d{14})/(\d{4})/(\d{1,9})/?$")
 
 
@@ -84,10 +88,26 @@ def _upload(conn: psycopg.Connection[Any], imp: dict[str, Any], s3: Armazenament
         v = cur.fetchone()
         if v is None:
             return _falhar(conn, iid, "arquivo não liberado")
+        if v["tipo_real"] != "application/pdf":
+            return _falhar(conn, iid, "o edital enviado tem de ser PDF")
         cur.execute("select id from ops.fontes where slug = 'manual'")
         fonte = cur.fetchone()
         assert fonte is not None  # noqa: S101 - criada pela migration
-    edital_id, situacao = _gravar_manual(conn, fonte["id"], d, v, s3)
+    conn.commit()  # nenhuma transação aberta durante a leitura e a limpeza (podem levar minutos)
+    original = s3.ler(v["arquivo_chave"])  # falha do S3 sobe: o job volta à fila
+    try:
+        limpo = limpar_em_processo(original)
+    except PdfRecusado:
+        return _falhar(conn, iid, "não foi possível ler o PDF para retirar os metadados")
+    chave = f"editais/{{}}/{hashlib.sha256(limpo).hexdigest()}"
+    edital_id, situacao = _gravar_manual(conn, fonte["id"], d, v, limpo)
+    if situacao == "novo":
+        # a gravação vai por último: se ela (ou o commit) falhar, nada do edital fica e o arquivo some
+        try:
+            s3.gravar(chave.format(edital_id), limpo)
+        except Exception:
+            conn.rollback()
+            raise
     conn.execute(
         "update priv.importacoes set status = 'ok', edital_id = %s, erro = null where id = %s",
         (edital_id, iid),
@@ -96,7 +116,13 @@ def _upload(conn: psycopg.Connection[Any], imp: dict[str, Any], s3: Armazenament
         conn.commit()
     except Exception:
         if situacao == "novo":  # commit falhou: a cópia já feita ficaria órfã no bucket
-            s3.apagar(f"editais/{edital_id}/{dict(v)['sha256']}")
+            try:
+                s3.apagar(chave.format(edital_id))
+            except Exception:  # o arquivo órfão já está limpo; o erro que importa é o do commit
+                log.exception(
+                    "arquivo de edital órfão no bucket",
+                    extra={"ctx": {"edital_id": str(edital_id)}},
+                )
         raise
     return situacao
 
@@ -113,7 +139,7 @@ def _gravar_manual(
     fonte_id: Any,
     d: dict[str, Any],
     v: dict[str, Any],
-    s3: Armazenamento,
+    limpo: bytes,
 ) -> tuple[Any, str]:
     id_externo = chave_manual(v["sha256"], d)
     with conn.cursor() as cur:
@@ -164,29 +190,24 @@ def _gravar_manual(
             "insert into pub.edital_eventos (edital_id, tipo, versao) values (%s, 'novo', 1)",
             (edital_id,),
         )
-        chave = f"editais/{edital_id}/{v['sha256']}"
+        sha = hashlib.sha256(limpo).hexdigest()
+        chave = f"editais/{edital_id}/{sha}"
         cur.execute(
             "insert into pub.edital_arquivos (edital_id, tipo, titulo, coletado_em, tamanho, sha256, tipo_real, "
             "arquivo_chave, status_arquivo) values (%s, 'edital', 'Edital (enviado manualmente)', now(), %s, %s, %s, %s, 'liberado') "
             "returning id",
-            (edital_id, v["tamanho"], v["sha256"], v["tipo_real"], chave),
+            (edital_id, len(limpo), sha, v["tipo_real"], chave),
         )
         arq = cur.fetchone()
         assert arq is not None  # noqa: S101
     conn.execute(
         "select ops.enfileirar_pesquisa('extrair_texto', null, %s::jsonb, %s)",
-        (json.dumps({"arquivo_id": str(arq[0])}), f"extrair:{arq[0]}:{v['sha256']}"),
+        (json.dumps({"arquivo_id": str(arq[0])}), f"extrair:{arq[0]}:{sha}"),
     )
     conn.execute(
         "select ops.enfileirar_pesquisa('avaliar_relevancia', null, %s::jsonb, %s)",
         (json.dumps({"edital_id": str(edital_id), "versao": 1}), f"avaliar:{edital_id}:1"),
     )
-    # a cópia vai por último: se ela (ou o commit de quem chama) falhar, nada do edital fica e a cópia some
-    try:
-        s3.copiar(v["arquivo_chave"], chave)
-    except Exception:
-        conn.rollback()
-        raise
     return edital_id, "novo"
 
 

@@ -15,6 +15,7 @@ dependencies = [
     "pypdfium2>=5.14.0",
     "openpyxl>=3.1.5",
     "pillow>=13.0.0",
+    "pypdf>=6",
 ]
 
 [dependency-groups]
@@ -65,6 +66,8 @@ ignore = ["PLR2004"]
 "src/worker/rules/alertas.py" = ["E501"]
 "src/worker/pdf.py" = ["E501", "N818"]
 "tests/test_pdf.py" = ["S101", "E501"]
+"src/worker/pesquisa/limpeza_pdf.py" = ["E501", "N818"]
+"tests/test_limpeza_pdf.py" = ["S101", "E501"]
 "src/worker/llm/extracao_requisitos.py" = ["E501", "RUF001", "PLR0913", "N818"]
 "src/worker/settings.py" = ["E501"]
 "src/worker/extracao.py" = ["E501", "PLR0912", "PLR0915", "C901", "PLR0913"]
