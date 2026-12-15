@@ -1,4 +1,4 @@
-import { Global, Inject, Module, OnApplicationShutdown } from '@nestjs/common';
+import { Global, Inject, Logger, Module, OnApplicationShutdown } from '@nestjs/common';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import { CONFIG } from '../tokens.js';
@@ -16,12 +16,13 @@ export const DB = Symbol('DB');
     {
       provide: DB,
       inject: [CONFIG],
-      useFactory: (config: Config) =>
-        new Kysely<Database>({
-          dialect: new PostgresDialect({
-            pool: new Pool({ connectionString: config.DATABASE_URL, max: config.DB_POOL_MAX }),
-          }),
-        }),
+      useFactory: (config: Config) => {
+        const pool = new Pool({ connectionString: config.DATABASE_URL, max: config.DB_POOL_MAX });
+        // Conexão ociosa derrubada pelo banco (reinício, failover): o pool descarta e reconecta. Sem este
+        // ouvinte o Node trata como 'error' não tratado e derruba a API inteira.
+        pool.on('error', (e) => { new Logger('Db').warn(`conexão ociosa perdida: ${(e as { code?: string }).code ?? e.message}`); });
+        return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+      },
     },
   ],
   exports: [DB],

@@ -1,6 +1,6 @@
 # Comece aqui · passagem de bastão entre agentes
 
-Primeiro arquivo para quem assume o desenvolvimento (qualquer agente ou pessoa). **Mantenha-o atualizado a cada bloco de trabalho** (AGENTS.md regra 20): estado real, pendências e próximos passos. Última atualização: 2026-12-13 (Q-13b upload manual de edital, sem metadados do PDF; Q-56/Q-57 na auditoria de qualidade).
+Primeiro arquivo para quem assume o desenvolvimento (qualquer agente ou pessoa). **Mantenha-o atualizado a cada bloco de trabalho** (AGENTS.md regra 20): estado real, pendências e próximos passos. Última atualização: 2026-12-15 (Q-47 conferido no navegador; `registrar-kek.sh` corrigido; Q-13b upload manual de edital, sem metadados do PDF; Q-56/Q-57 na auditoria de qualidade).
 
 ## 1. Regras que mais custam caro quando esquecidas
 
@@ -33,6 +33,8 @@ Claude Code: hooks rodam os testes relacionados a cada edição e os afetados pe
 - Suítes e2e rodam em paralelo no mesmo `vv_test`: na matriz A x B, crie edital/item próprios por caso e compare jobs filtrando pelo `tipo` do módulo (senão uma suíte enxerga os jobs da outra).
 - Suítes de e2e (API) e de pytest com banco (worker) compartilham o `vv_test` e se poluem: rode uma, recrie o banco (`db/scripts/test-local.sh`), restaure as senhas e rode a outra (já deu falso negativo em `test_avaliacao`).
 - **Padrão para funções de fluxo (Q-31b, Q-34/35, Q-36b/37; migrations `20261130100000`, `20261201100000`, `20261202100000`):** permissão primeiro; registro ausente, de outra empresa ou sem permissão → `raise ... using errcode = 'no_data_found'` (P0002 → 404 pelo `ContextoService`, sem revelar existência); validação de estado/valor → `22023` (400); step-up e teto de concessão → `42501` (403, abre o modal de reautenticação). A API não faz consulta prévia nem mapeia por mensagem: o banco decide. Função nova segue o mesmo padrão. Para 400 o front mostra a mensagem da API; para 404, "Não encontrado." (`apps/web/src/api/cliente.ts`).
+- **KEK de dev (2026-12-15):** o `registrar-kek.sh` antigo registrava a KEK entre aspas (`\bind :'kek'` mantém as aspas no psql) e todo login dava 401 ("E-mail ou senha incorretos", erro 28000 por trás). Corrigido; no banco de dev vale a versão 5 (3 e 4 são lixo). Login falhando com usuário certo: confira `core.preparar_login` como `vv_api` antes de suspeitar da senha. Ambiente que registrou a KEK com o script antigo (o `compose.prod.yml` usa o script; o Railway não, chama a função direto) precisa de versão nova: `registrar-kek.sh <n+1>`.
+- Conferência visual sem a extensão do Chrome: `playwright-core` + `otplib` numa pasta do scratchpad, `chromium.launch({ channel: 'chrome' })` contra `http://localhost:8080` (a API só aceita essa origem no login); usuário `--ficticio` criado e desativado ao fim. Rebuild da stack derruba o Postgres: antes do `pool.on('error')` a API caía junto.
 - TOTP não aceita o mesmo código duas vezes (anti-replay): em script, espere a janela de 30 s.
 - Permissão ausente devolve 404 (não 403) na API. Rota nova com `:empresa` entra no teste `rotas.e2e-spec.ts`.
 - `vv_worker` lê `core.usuarios` só por colunas (nunca `senha_hash`): grant de tabela inteira quebra o pgTAP 040 (aconteceu; corrigido pela migration 20261108140000).
