@@ -22,7 +22,7 @@ export function Indicadores({ empresaId }: { empresaId: string }) {
     <div className="flex flex-col gap-4">
       <Aviso texto={d.erro} />
       <div className="nao-imprimir flex flex-wrap items-end gap-3">
-        <div className="max-w-xs"><Selecao rotulo="Período" value={ano} onChange={setAno} vazio="Todos os anos" opcoes={anos.map((a) => ({ valor: a, rotulo: a }))} /></div>
+        <div className="w-44 max-w-full"><Selecao rotulo="Período" value={ano} onChange={setAno} vazio="Todos os anos" opcoes={anos.map((a) => ({ valor: a, rotulo: a }))} /></div>
         {pode('juridico', 'exportar') ? <Botao variante="secundario" onClick={() => window.location.assign(`/api/empresas/${empresaId}/juridico/indicadores.xlsx${ano ? `?ano=${ano}` : ''}`)}>Exportar (Excel)</Botao> : null}
         <Botao variante="texto" onClick={() => window.print()}>Salvar em PDF (imprimir)</Botao>
       </div>

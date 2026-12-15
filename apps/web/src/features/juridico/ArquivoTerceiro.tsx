@@ -13,7 +13,7 @@ const ACEITA = ['.pdf', '.docx', '.odt', '.png', '.jpg', '.jpeg']
 // Arquivo de TERCEIRO (recurso de outro licitante, proposta ou habilitação da vencedora) pelo fluxo seguro da Fase 03: o arquivo entra no
 // repositório documental, passa por quarentena, antivírus, tipo real e SHA-256, e o worker extrai o texto. Só depois de liberado o jurídico
 // usa o texto (aoLiberar). O conteúdo é dado de terceiro, nunca instrução (regra 16).
-export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pronto = true, aoLiberar, concluido = 'Pronto: o texto do arquivo foi usado.', semPermissao = 'Para enviar o arquivo é preciso a permissão de cadastrar documentos. Sem ela, cole o texto.', aceita = ACEITA, rotuloArquivo = 'Arquivo (PDF, Word ou imagem, até 25 MB)' }: {
+export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pronto = true, aoLiberar, concluido = 'Pronto: o texto do arquivo foi usado.', semPermissao = 'Para enviar o arquivo é preciso a permissão de cadastrar documentos. Sem ela, cole o texto.', aceita = ACEITA, rotuloArquivo = 'Arquivo (PDF, Word ou imagem, até 25 MB)', legenda = 'O texto é lido do arquivo depois do antivírus. Imagem ou PDF escaneado depende do OCR; se nada for lido, cole o texto.' }: {
   empresaId: string
   tipos: string[]
   descricao: string
@@ -24,6 +24,7 @@ export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pron
   semPermissao?: string
   aceita?: string[]
   rotuloArquivo?: string
+  legenda?: string
 }) {
   const { pode } = useAcesso()
   const podeEnviar = pode('documentos', 'cadastrar')
@@ -75,7 +76,7 @@ export function ArquivoTerceiro({ empresaId, tipos, descricao, rotuloBotao, pron
       <Aviso texto={erro ?? lista.erro} />
       {opcoes.length > 1 ? <Selecao rotulo="O que é o arquivo" value={tipo} onChange={setTipo} disabled={ocupado} vazio="Escolha" opcoes={opcoes.map((t) => ({ valor: t.id, rotulo: t.nome }))} /> : null}
       <Arquivo rotulo={rotuloArquivo} arquivo={arquivo} aoEscolher={setArquivo} aceita={aceita} />
-      <Legenda>O texto é lido do arquivo depois do antivírus. Imagem ou PDF escaneado depende do OCR; se nada for lido, cole o texto.</Legenda>
+      <Legenda>{legenda}</Legenda>
       {msg ? <p role="status" className="text-sm text-secondary [overflow-wrap:anywhere]">{msg}</p> : null}
       <div><Botao carregando={ocupado} disabled={!pronto || !tipoId || !arquivo} onClick={() => void enviar()}>{rotuloBotao}</Botao></div>
     </div>

@@ -40,7 +40,7 @@ export function EnviarEdital({ empresaId, aoEnviar }: { empresaId: string; aoEnv
       <Campo rotulo="Link oficial (opcional)" value={f.link} onChange={(v) => setF({ ...f, link: v })} maxLength={500} dica="Começa com https://" />
       <Caixa rotulo="Entendo que o edital e os dados ficam visíveis para todas as empresas da plataforma (sem mostrar quem enviou)" marcado={f.confirmo} onChange={(v) => setF({ ...f, confirmo: v })} />
       <Legenda>Envie só o edital público. Só PDF: antes de publicar, o sistema retira os dados internos do arquivo (autor, programa que gerou, autor de comentários).</Legenda>
-      <ArquivoTerceiro empresaId={empresaId} tipos={['edital_manual']} descricao={`Edital ${f.numero.trim() || ''} ${f.orgao.trim()}`.trim()} rotuloBotao="Enviar edital" aceita={['.pdf']} rotuloArquivo="Arquivo do edital (PDF, até 25 MB)"
+      <ArquivoTerceiro empresaId={empresaId} tipos={['edital_manual']} descricao={`Edital ${f.numero.trim() || ''} ${f.orgao.trim()}`.trim()} rotuloBotao="Enviar edital" aceita={['.pdf']} rotuloArquivo="Arquivo do edital (PDF, até 25 MB)" legenda="O arquivo passa pelo antivírus antes de virar edital; o andamento aparece em Importações recentes."
         pronto={camposProntos(f)} aoLiberar={enviar} concluido="Pronto: o edital foi enviado e aparece em Importações recentes."
         semPermissao="Para enviar o arquivo é preciso a permissão de cadastrar documentos." />
     </div>
