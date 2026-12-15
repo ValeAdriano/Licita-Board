@@ -39,9 +39,9 @@ export function Itens({ empresaId, d, responsaveis, podeCadastrar, podeEditar, a
       <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl ring-1 ring-secondary">
         {d.itens.map((i) => (
           <div key={i.itemId} className={`flex flex-col gap-2 p-3 ${i.retirado ? 'opacity-55' : ''}`}>
-            <div className="flex items-start gap-3">
+            <div className="flex flex-wrap items-start gap-3">
               {podeCadastrar && !i.participacaoId && !i.retirado ? <Caixa rotulo={`Selecionar item ${i.numeroItem}`} marcado={marcados.has(i.itemId)} onChange={(v) => alternar(i.itemId, v)} /> : null}
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
                 <strong className="text-sm text-primary">Item {i.numeroItem}{i.retirado ? ' (retirado em retificação)' : ''}</strong>
                 <span className="text-sm text-secondary [overflow-wrap:anywhere]"><bdi>{i.descricao}</bdi></span>
                 <Legenda>{i.quantidade ?? '—'} {i.unidadeMedida ?? ''} · estimado {moeda(i.valorEstimado)} · {BENEFICIO[i.beneficio] ?? i.beneficio}</Legenda>

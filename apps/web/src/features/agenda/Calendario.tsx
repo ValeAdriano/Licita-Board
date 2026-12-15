@@ -40,11 +40,11 @@ export function Calendario({ empresaId, filtro }: { empresaId: string; filtro: s
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Botao variante="secundario" aria-label="Anterior" onClick={() => passo(-1)}>‹</Botao>
           <Botao variante="secundario" onClick={() => irPara(hoje)}>Hoje</Botao>
           <Botao variante="secundario" aria-label="Próximo" onClick={() => passo(1)}>›</Botao>
-          <h2 className="ml-2 text-lg font-semibold text-primary " aria-live="polite">{titulo}</h2>
+          <h2 className="ml-2 text-lg font-semibold text-primary" aria-live="polite">{titulo}</h2>
         </div>
         <Abas rotulo="Visão do calendário" ativa={visao} aoMudar={setVisao} abas={[{ id: 'mes', rotulo: 'Mês' }, { id: 'semana', rotulo: 'Semana' }, { id: 'dia', rotulo: 'Dia' }]} />
       </div>
