@@ -5,7 +5,7 @@ description: Como o Antigravity conduz o desenvolvimento do VV Licitações e ma
 
 # Antigravity no VV Licitações
 
-> **Modo atual: desenvolvimento rápido (AGENTS.md §0, decisão do Adriano em 2026-11-04).** Tudo direto no `main`, sem branch nem PR, sem consultar o CI do GitHub, testes e revisões só quando acelerarem ou forem pedidos. Onde as regras abaixo pedirem PR, CI verde, checklist ou documentação detalhada, o modo rápido vence: registre só uma linha em `docs/agents/em-andamento.md`.
+> **Modo atual: desenvolvimento rápido (AGENTS.md §0, decisão do Adriano em 2026-11-04).** Tudo direto na `dev` (que vai para o `main` quando estável), sem branch nem PR, sem consultar o CI do GitHub, testes e revisões só quando acelerarem ou forem pedidos. Onde as regras abaixo pedirem PR, CI verde, checklist ou documentação detalhada, o modo rápido vence: registre só uma linha em `docs/agents/em-andamento.md`.
 
 As regras do projeto estão no `AGENTS.md` da raiz (você já o recebe sempre) e valem integralmente. Este arquivo diz **como seguir o desenvolvimento** e torna obrigatório manter a documentação atualizada.
 
@@ -44,7 +44,7 @@ Não declare a tarefa concluída enquanto o checklist de fim de tarefa de `docum
 
 ## Ao terminar ou pausar
 
-- Git: commit curto e push **direto no `main`** (sem branch, sem PR). Não consulte nem corrija o CI. Nunca `--force`.
+- Git: commit curto e push **direto na `dev`** (sem branch, sem PR; o `main` só recebe a `dev`). Não consulte nem corrija o CI. Nunca `--force`.
 - Commits em Conventional Commits, em português (`feat(agenda): ...`), um assunto por commit, dizendo o que foi testado, o que ficou sem teste e o que ficou de fora; dependência nova com nome, versão, licença e motivo.
 - Handoff em `docs/agents/em-andamento.md` (modelo em `docs/agents/handoff.md`) quando o trabalho ficar pela metade.
 - Nunca: segredo ou dado real em código, fixture ou log; `git push --force`; comando destrutivo; mexer em produção sem o Adriano pedir na conversa.

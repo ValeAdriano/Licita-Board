@@ -91,12 +91,14 @@ def rel(path: str) -> str:
 
 
 def tracked_in_main(path: str) -> bool:
-    result = subprocess.run(
-        ["git", "-C", PROJECT_DIR, "cat-file", "-e", f"main:{path}"],
-        capture_output=True,
-        check=False,
+    """Já commitada na dev ou na main: as duas recebem migrations que outros já aplicaram."""
+    return any(
+        subprocess.run(
+            ["git", "-C", PROJECT_DIR, "cat-file", "-e", f"{branch}:{path}"], capture_output=True, check=False
+        ).returncode
+        == 0
+        for branch in ("dev", "origin/dev", "main")
     )
-    return result.returncode == 0
 
 
 def new_text(tool_input: dict[str, object]) -> str:
@@ -148,7 +150,7 @@ def check_file(tool_input: dict[str, object]) -> None:
 
     if path.startswith(MIGRATION_DIRS) and path.endswith(".sql"):
         if tracked_in_main(path):
-            block(f"migration já aplicada no main é imutável ({path}). Crie uma nova migration.")
+            block(f"migration já commitada na dev ou na main é imutável ({path}). Crie uma nova migration.")
         if RLS_OFF.search(text):
             block(f"desligar RLS ou policy using(true) ({path}).")
 

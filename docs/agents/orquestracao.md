@@ -48,11 +48,11 @@ fila ─► escolhe item ─► tarefa (07) ─► worker na worktree ─► con
 1. **Estado.** Lê `fila.md`, `COMECE-AQUI.md` §4–§5 e `em-andamento.md`. Nada além disso para decidir.
 2. **Escolha.** Primeiro item `pronto` de maior prioridade cuja área não colide com worker ativo. Item com bloqueio é pulado (nunca contornado).
 3. **Tarefa.** Preenche o modelo `07` com objetivo, requisitos da spec, arquivos prováveis, critérios de pronto e comandos de checagem. Tarefa que não cabe em uma sessão de worker é dividida na fila antes.
-4. **Disparo.** Cria a worktree `orq/<id>` a partir do `main` e lança o worker do tier certo nela, como subagente do Paseo. Registra a linha em `em-andamento.md`.
+4. **Disparo.** Cria a worktree `orq/<id>` a partir da `dev` e lança o worker do tier certo nela, como subagente do Paseo. Registra a linha em `em-andamento.md`.
 5. **Paralelismo.** No máximo 3 workers ao mesmo tempo, em áreas diferentes, e **no máximo um** com escrita em `db/migrations/` (trava de banco).
-6. **Conferência.** Quando o worker avisa que terminou: `python3 scripts/conferir-entrega.py main` na worktree e os checks rápidos do pacote tocado (AGENTS.md §6). Fora das exceções do AGENTS.md §0 (onde a revisão é obrigatória), não há subagente revisor: a conferência automática é o filtro. O orquestrador só lê o diff inteiro quando o script avisa algo ou quando a entrega toca dinheiro, permissão ou IA do produto.
+6. **Conferência.** Quando o worker avisa que terminou: `python3 scripts/conferir-entrega.py dev` na worktree e os checks rápidos do pacote tocado (AGENTS.md §6). Fora das exceções do AGENTS.md §0 (onde a revisão é obrigatória), não há subagente revisor: a conferência automática é o filtro. O orquestrador só lê o diff inteiro quando o script avisa algo ou quando a entrega toca dinheiro, permissão ou IA do produto.
 7. **Falha.** Devolve ao mesmo worker com o erro exato (1 vez). Falhou de novo: escala um tier (C → B' → B → A) com o handoff do anterior. Falhou no tier A: estaciona o item como `parado` na fila com o motivo e segue para o próximo.
-8. **Integração.** `git merge --squash orq/<id>` no `main` + atualização da documentação compartilhada (§5) **no mesmo commit** (mantém a regra 20). Commit curto em português, push, remove a worktree e o branch.
+8. **Integração.** `git merge --squash orq/<id>` na `dev` + atualização da documentação compartilhada (§5) **no mesmo commit** (mantém a regra 20). Commit curto em português, push, remove a worktree e o branch.
 9. **Ritmo.** Usa um heartbeat do Paseo para continuar o ciclo sozinho. A cada 5 itens integrados (ou ao ficar sem item `pronto`), manda um resumo de 5 linhas ao Adriano: integrados, parados, bloqueios que dependem dele.
 
 ## 4. Custo

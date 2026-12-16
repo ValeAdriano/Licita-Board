@@ -22,7 +22,7 @@
 - `make test-file F=<arquivo>` · `make test-block B=<bloco>` (blocos em `.claude/test-blocks.tsv`) · `make test-changed` · `make test-all` (só no fechamento).
 - `--quiet` em `.claude/bin/test.sh`: silêncio no sucesso, até 30 linhas na falha.
 - Tarefa grande: skill `dev-workflow` (estado em `.claude/work/<tarefa>/`, `/clear` entre fases).
-- Modo rápido (AGENTS.md §0): tudo no `main`, sem branch; `reviewer` só quando o Adriano pedir.
+- Modo rápido (AGENTS.md §0): tudo na `dev`, sem branch; `revisor` só quando o Adriano pedir.
 
 ## Pré-requisito conhecido
 `apps/api` precisa de `npm ci --prefix apps/api` antes de qualquer teste da API (falta `node_modules`: `unplugin-swc` não resolve).

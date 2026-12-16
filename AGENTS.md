@@ -6,7 +6,7 @@ Instruções para **qualquer agente de IA** (Claude Code, Antigravity, Codex, Pa
 
 Nada está funcionando de verdade ainda; o objetivo agora é **construir o máximo no menor tempo**. Endurecimento (testes completos, revisões, CI, relatório) vem depois, quando houver o que endurecer. Este modo **vale acima** de qualquer regra de processo abaixo que o contrarie. Valem sempre as regras de segurança da §3 (sem segredo, sem dado real, RLS nunca desligado, dinheiro em `numeric`, etc.).
 
-- **Tudo direto no `main`.** Sem branch, sem PR, sem worktree (salvo agentes em paralelo), sem "PR N" no plano. Commit curto (1 a 3 linhas, Conventional Commits em português) e push quando fechar um bloco de trabalho. Nunca `--force`.
+- **Tudo direto na `dev`** (decisão do Adriano, 2026-12-16). A `dev` vai para o `main` com `/integrar` quando um conjunto estiver estável, e o `main` vai para a `producao` só com confirmação do Adriano (a `producao` publica no Railway). Onde este arquivo ou `docs/` disserem "no `main`" como lugar de trabalho, leia "na `dev`". Sem branch de tarefa, sem PR, sem worktree (salvo agentes em paralelo), sem "PR N" no plano. Commit curto (1 a 3 linhas, Conventional Commits em português) e push quando fechar um bloco de trabalho. Nunca `--force`.
 - **Não use o CI do GitHub.** Ele só roda sob demanda (`workflow_dispatch`). Não espere, não consulte e não corrija CI; não escreva scripts de espera. Falha de CI não é problema agora.
 - **Testes não travam o avanço.** Escreva o teste quando ele acelerar você (regra com muitos casos, SQL complicado); caso contrário, siga. Rode localmente só o que for rápido e útil. Não diga "testado" sem ter rodado. O teste de isolamento A x B (regra 13) e os e2e viram requisito **antes de qualquer uso real**, não antes de continuar.
 - **Sem cerimônia:** nada de subagente revisor/auditor (`revisor-migration`, `revisor-seguranca`, `auditor-fase`) **fora das exceções abaixo**, nada de relatório de fase, descrição de PR, checklist de DoD, nem ameaça/ADR por tabela. Registre só o essencial: uma linha no `docs/agents/em-andamento.md` e o que mudar de arquitetura em ADR. Revisão e relatório voltam quando o Adriano pedir.
@@ -21,7 +21,7 @@ Rode antes de encerrar o bloco que tocar:
 | --- | --- |
 | Segredos, `.env*`, configuração de ambiente, deploy (`infra/`, `.railway/`, Docker, compose, workflows) | `revisor-seguranca` |
 | Migrations, RLS, grants (`db/`) | `revisor-migration` |
-| Autenticação, permissões, dados de usuário, integrações externas, regras de prazo ou preço | `reviewer` + `revisor-seguranca` |
+| Autenticação, permissões, dados de usuário, integrações externas, regras de prazo ou preço | `revisor` + `revisor-seguranca` |
 
 O resto segue sem revisão. O `.claude/hooks/guard.py` lembra a revisão no `git commit` (só no Claude Code; os demais agentes seguem a tabela).
 
@@ -50,7 +50,7 @@ Se duas fontes conflitarem, **pare e pergunte**. Não escolha sozinho.
 
 Copiadas da instrução final do Prompt Mestre, mais as regras do plano. Violar qualquer uma é motivo para reverter a entrega.
 
-1. **Commit e push direto no `main`**, sem branch nem PR; commits curtos; nunca `--force` (modo rápido, §0). O CI do GitHub não é gate.
+1. **Commit e push direto na `dev`**, sem branch nem PR; commits curtos; nunca `--force` (modo rápido, §0). O CI do GitHub não é gate.
 2. Apresentar a especificação antes de codificar e aguardar aprovação. **Nunca supor regra jurídica ou tributária**: perguntar.
 3. Nunca usar dados reais de clientes em desenvolvimento ou testes. `seed.sql` e fixtures são fictícios.
 4. Nunca colocar senhas, chaves, tokens ou certificados no código, em `.env.example`, em fixtures ou em logs.

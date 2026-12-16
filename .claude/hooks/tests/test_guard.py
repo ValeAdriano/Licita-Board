@@ -71,6 +71,24 @@ class GuardTest(unittest.TestCase):
         self.assertAllowed(run("Write", {"file_path": mig, "content": "alter table priv.x enable row level security;"}))
         self.assertBlocked(run("Edit", {"file_path": path("db/migrations/20261103010000_fundacao.sql"), "old_string": "a", "new_string": "b"}))
 
+    def test_migration_commitada_so_na_dev_e_imutavel(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            git = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(git + ["init", "-q", "-b", "main"], check=True)
+            subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "x"], check=True)
+            subprocess.run(git + ["switch", "-q", "-c", "dev"], check=True)
+            mig = Path(d, "db/migrations/29990101000000_x.sql")
+            mig.parent.mkdir(parents=True)
+            mig.write_text("select 1;\n")
+            subprocess.run(git + ["add", "."], check=True)
+            subprocess.run(git + ["commit", "-q", "-m", "y"], check=True)
+            payload = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": str(mig), "old_string": "1", "new_string": "2"}})
+            r = subprocess.run([sys.executable, str(GUARD)], input=payload, capture_output=True, text=True,
+                               env={**os.environ, "CLAUDE_PROJECT_DIR": d}, check=False)
+        self.assertBlocked(r)
+
     def test_destrutivos_docker_pedem_confirmacao(self) -> None:
         for cmd in ("docker compose down -v", "docker volume rm vv_pgdata", "npx dbmate drop", "docker compose -f infra/compose.prod.yml up -d"):
             self.assertAsks(run("Bash", {"command": cmd}))

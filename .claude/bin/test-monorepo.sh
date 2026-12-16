@@ -18,10 +18,12 @@ worker_tests_for() { # arquivo .py do worker -> testes relacionados (caminhos re
 }
 worker_run() { [ $# -gt 0 ] || return 0; (cd apps/worker && uv run pytest -x -q --tb=short "$@") || RC=1; }
 
-changed_files() { # não commitados + commits ainda não enviados ao origin/main
+changed_files() { # não commitados + commits ainda não enviados ao origin/dev (ou origin/main, se não houver dev)
+  local base=origin/dev
+  git rev-parse -q --verify "$base" >/dev/null 2>&1 || base=origin/main
   { git diff --name-only HEAD
     git ls-files --others --exclude-standard
-    git rev-parse -q --verify origin/main >/dev/null && git diff --name-only origin/main...HEAD
+    git rev-parse -q --verify "$base" >/dev/null && git diff --name-only "$base"...HEAD
   } 2>/dev/null | sort -u
 }
 

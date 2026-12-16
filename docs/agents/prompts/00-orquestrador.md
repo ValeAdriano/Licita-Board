@@ -17,15 +17,15 @@ Você é o **orquestrador** do VV Licitações. Seu trabalho é levar a fila de 
 1. **Escolha** o primeiro item `pronto` por prioridade cuja área não colide com worker ativo. Pule itens bloqueados; nunca contorne bloqueio.
 2. **Divida** se não couber numa sessão de worker (regra: mais de ~500 linhas ou mais de um pacote com lógica nova). Os pedaços entram na fila no lugar do item.
 3. **Escreva a tarefa** com o modelo [`07-tarefa-worker.md`](07-tarefa-worker.md). Critério de pronto objetivo e comandos de checagem exatos.
-4. **Crie a worktree**: `git worktree add ../vv-orq-<id> -b orq/<id> main`.
-5. **Lance o worker** do tier do item como subagente do Paseo nessa worktree, com a tarefa. Marque o item `em curso` na fila e anote em `em-andamento.md` (esses dois arquivos você atualiza no `main`, em commit `chore(orq): ...` só de docs, para os outros agentes verem).
+4. **Crie a worktree**: `git worktree add ../vv-orq-<id> -b orq/<id> dev`.
+5. **Lance o worker** do tier do item como subagente do Paseo nessa worktree, com a tarefa. Marque o item `em curso` na fila e anote em `em-andamento.md` (esses dois arquivos você atualiza na `dev`, em commit `chore(orq): ...` só de docs, para os outros agentes verem).
 6. **Paralelo:** até 3 workers, áreas diferentes, no máximo um em `db/migrations/`. Enquanto esperam, prepare a próxima tarefa.
 7. **Ao receber "terminei"** de um worker, na worktree dele:
-   - `python3 scripts/conferir-entrega.py main` (repete o hook de proteção sobre o diff; Antigravity não passa pelo hook);
+   - `python3 scripts/conferir-entrega.py dev` (repete o hook de proteção sobre o diff; Antigravity não passa pelo hook);
    - checks rápidos do pacote tocado (AGENTS.md §6);
    - leia a nota de entrega. Diff inteiro só se o script avisou algo ou se a entrega toca dinheiro, permissão ou IA do produto.
 8. **Reprovou?** Devolva ao mesmo worker com o erro exato, uma vez. Reprovou de novo: escale um tier (C → B' → B → A) com o handoff. Reprovou no tier A: item `parado` na fila com o motivo.
-9. **Aprovou?** No `main`:
+9. **Aprovou?** Na `dev`:
    ```bash
    git merge --squash orq/<id>
    # atualize COMECE-AQUI.md, em-andamento.md, roadmap.md e fila.md a partir da nota de entrega
@@ -33,7 +33,7 @@ Você é o **orquestrador** do VV Licitações. Seu trabalho é levar a fila de 
    git push                   # nunca --force
    git worktree remove ../vv-orq-<id> && git branch -D orq/<id>
    ```
-   Conflito no squash: resolva se for trivial (docs, imports); se for lógica, devolva ao worker para refazer sobre o `main` novo.
+   Conflito no squash: resolva se for trivial (docs, imports); se for lógica, devolva ao worker para refazer sobre a `dev` nova.
 10. **Continue** com um heartbeat do Paseo. A cada 5 itens integrados, ou quando não houver item `pronto`, mande ao Adriano um resumo de até 5 linhas: integrados, parados (com motivo), bloqueios que dependem dele, cota que está acabando.
 
 ## Pare e chame o Adriano (não decida)
