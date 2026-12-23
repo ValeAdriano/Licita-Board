@@ -194,19 +194,22 @@ def test_linha_de_outra_empresa_nao_entra() -> None:
 
 def test_abertura_diferente_so_avisa_e_a_do_edital_vale() -> None:
     mapa = {"numero_edital": 0, "cnpj_orgao": 1, "abertura": 2}
-    assert _avaliar(["12/2026", CNPJ, "20/12/2026 10:00"], mapa).motivos == []  # type: ignore[attr-defined]
-    assert _avaliar(["12/2026", CNPJ, "20/12/2026"], mapa).motivos == []  # type: ignore[attr-defined]
-    r = _avaliar(["12/2026", CNPJ, "21/12/2026 10:00"], mapa)
+    assert _avaliar(["Pregão 12/2026", CNPJ, "20/12/2026 10:00"], mapa).motivos == []  # type: ignore[attr-defined]
+    assert _avaliar(["Pregão 12/2026", CNPJ, "20/12/2026"], mapa).motivos == []  # type: ignore[attr-defined]
+    r = _avaliar(["Pregão 12/2026", CNPJ, "21/12/2026 10:00"], mapa)
     assert r.resultado == Resultado.NOVA and "20/12/2026 10:00" in r.motivos[0]  # type: ignore[attr-defined]
     sem = _edital(abertura=None)
-    assert "a confirmar" in _avaliar(["12/2026", CNPJ, "21/12/2026 10:00"], mapa, edital=sem).motivos[0]  # type: ignore[attr-defined]  # fmt: skip
-    assert "sem horário" in _avaliar(["12/2026", CNPJ, "21/12/2026"], mapa, edital=sem).motivos[0]  # type: ignore[attr-defined]
+    assert "a confirmar" in _avaliar(["Pregão 12/2026", CNPJ, "21/12/2026 10:00"], mapa, edital=sem).motivos[0]  # type: ignore[attr-defined]  # fmt: skip
+    assert (
+        "sem horário"
+        in _avaliar(["Pregão 12/2026", CNPJ, "21/12/2026"], mapa, edital=sem).motivos[0]
+    )  # type: ignore[attr-defined]
 
 
 def test_numero_sem_ano_avisa_e_modalidade_escrita_tem_de_bater() -> None:
     mapa = {"numero_edital": 0, "cnpj_orgao": 1}
     r = _avaliar(["Pregão 12", CNPJ], mapa)
-    assert r.resultado == Resultado.NOVA and "confira se é mesmo o edital 12/2026" in r.motivos[0]  # type: ignore[attr-defined]
+    assert r.resultado == Resultado.NOVA and "não deu para comparar o ano" in r.motivos[0]  # type: ignore[attr-defined]
     assert casar(interpretar(["PREGÃO nº 12/2026", CNPJ], mapa), [_edital()])[0] is not None
     outra = interpretar(["Concorrência 12/2026", CNPJ], mapa)
     assert casar(outra, [_edital()])[0] is None
@@ -218,7 +221,7 @@ def test_numero_sem_ano_avisa_e_modalidade_escrita_tem_de_bater() -> None:
 def test_edital_ja_acompanhado_avisa_que_a_abertura_nao_entra() -> None:
     mapa = {"numero_edital": 0, "cnpj_orgao": 1, "abertura": 2, "item": 3}
     r = _avaliar(
-        ["12/2026", CNPJ, "21/12/2026 10:00", "2"],
+        ["Pregão 12/2026", CNPJ, "21/12/2026 10:00", "2"],
         mapa,
         edital=_edital(abertura=None),
         acompanhados={"e1"},
@@ -252,3 +255,52 @@ def test_linhas_do_mesmo_edital_tem_de_concordar_na_abertura() -> None:
     g = grupo("21/12/2026 10:00", "22/12/2026 10:00")
     aberturas_divergentes(g, {"e1"})
     assert {a.resultado for _, a in g} == {Resultado.NOVA}
+
+
+def test_ponto_de_milhar_faz_parte_do_numero() -> None:
+    assert chave_numero("90.012/2026") == ("90012", 2026)
+    assert chave_numero("PE nº 1.234/2026") == ("1234", 2026)
+    assert chave_numero("90.012") == ("90012", None)
+    assert chave_numero("01.02/2026") is None  # não é milhar: não adivinha
+    mapa = {"numero_edital": 0, "cnpj_orgao": 1}
+    assert _avaliar(["90.012/2026", CNPJ], mapa).resultado == Resultado.INCONSISTENTE  # type: ignore[attr-defined]
+    assert _avaliar(["90012/2026", CNPJ], mapa, edital=_edital(numero="90.012/2026")).resultado == Resultado.NOVA  # type: ignore[attr-defined]  # fmt: skip
+
+
+def test_modalidade_por_sigla_ou_coluna_propria() -> None:
+    mapa = {"numero_edital": 0, "cnpj_orgao": 1}
+    for outra in ("DL 12/2026", "TP 12/2026", "Dispensa 12/2026"):
+        assert _avaliar([outra, CNPJ], mapa).resultado == Resultado.INCONSISTENTE  # type: ignore[attr-defined]
+    assert _avaliar(["PE12/2026", CNPJ], mapa).motivos == []  # type: ignore[attr-defined]
+    com_coluna = mapa | {"modalidade": 2}
+    assert _avaliar(["12/2026", CNPJ, "Dispensa"], com_coluna).resultado == Resultado.INCONSISTENTE  # type: ignore[attr-defined]
+    assert _avaliar(["12/2026", CNPJ, "Pregão Eletrônico"], com_coluna).motivos == []  # type: ignore[attr-defined]
+    r = _avaliar(["CC 12/2026", CNPJ], mapa)  # sigla ambígua: entra, mas avisa
+    assert r.resultado == Resultado.NOVA and "comparar a modalidade" in r.motivos[0]  # type: ignore[attr-defined]
+
+
+def test_orgao_so_pelo_nome_avisa_com_municipio_e_uf() -> None:
+    ed = _edital(municipio="Bom Jesus", uf="PI")
+    r = _avaliar(
+        ["Pregão 12/2026", "Município de Exemplo"], {"numero_edital": 0, "orgao": 1}, edital=ed
+    )
+    assert r.resultado == Resultado.NOVA  # type: ignore[attr-defined]
+    assert "(Bom Jesus/PI)" in r.motivos[0] and "o CNPJ do órgão" in r.motivos[0]  # type: ignore[attr-defined]
+
+
+def test_link_que_contradiz_a_linha_nao_entra() -> None:
+    link = f"https://pncp.gov.br/app/editais/{CNPJ}/2026/298"
+    mapa = {"link_pncp": 0, "numero_edital": 1, "orgao": 2, "cnpj_orgao": 3}
+    r = _avaliar([link, "99/2026", "", ""], mapa)
+    assert r.resultado == Resultado.INCONSISTENTE and "diferente do número" in r.motivos[0]  # type: ignore[attr-defined]
+    r = _avaliar([link, "12/2026", "", "11444777000161"], mapa)
+    assert r.resultado == Resultado.INCONSISTENTE and "CNPJ do órgão" in r.motivos[0]  # type: ignore[attr-defined]
+    r = _avaliar(
+        [link, "12/2026", "Pref. de Exemplo", ""], mapa
+    )  # nome abreviado é comum: só avisa
+    assert r.resultado == Resultado.NOVA and "confira com o órgão" in r.motivos[0]  # type: ignore[attr-defined]
+
+
+def test_zero_com_ponto_nao_e_milhar() -> None:
+    assert ler_dinheiro("0.500") is None
+    assert ler_dinheiro("1.500") == Decimal(1500)

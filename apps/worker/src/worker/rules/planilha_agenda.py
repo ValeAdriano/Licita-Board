@@ -30,6 +30,7 @@ CAMPOS: dict[str, tuple[str, ...]] = {
     "cnpj_orgao": ("cnpj do orgao", "cnpj orgao", "cnpj"),
     "numero_edital": ("numero do edital", "n edital", "no edital", "edital", "pregao", "licitacao"),
     "processo": ("processo",),
+    "modalidade": ("modalidade",),
     "item": ("numero do item", "n item", "item", "lote"),
     "orgao": ("orgao", "prefeitura", "comprador", "cliente", "entidade"),
     "abertura": ("data de abertura", "abertura", "data da disputa", "disputa", "data da sessao", "sessao", "data"),
@@ -42,25 +43,28 @@ CAMPOS: dict[str, tuple[str, ...]] = {
 LIMITES = {"portal": 120, "marca": 120, "modelo": 120, "observacoes": 4000, "processo": 80}
 
 _PNCP = re.compile(r"^https://pncp\.gov\.br/app/editais/(\d{14})/(\d{4})/(\d{1,9})/?$")
-_NUMERO_ANO = re.compile(r"(\d+)\s*[/-]\s*(\d{4})(?!\d)")
+_NUMERO_ANO = re.compile(r"(?<![\d.])(\d+)\s*[/-]\s*(\d{4})(?!\d)")
+_MILHAR = re.compile(r"(?<![\d.])\d{1,3}(?:\.\d{3})+(?![\d.])")  # "90.012/2026" é o edital 90012
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$")
 _BR = re.compile(
     r"^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?:\s*(?:(?:-|às|as|,)\s*)?(\d{1,2})[:hH](\d{2})?(?::\d{2})?\s*h?)?$"
 )
 MAX_DATA = 40
 MAX_NUMERO = 100  # texto maior não é número de edital, e a busca ficaria lenta
-# palavra que a planilha costuma trazer junto do número: 'Concorrência 12/2026' não é o 'Pregão 12/2026' do mesmo órgão
-MODALIDADES = (
-    "pregao",
-    "concorrencia",
-    "dispensa",
-    "inexigibilidade",
-    "credenciamento",
-    "leilao",
-    "concurso",
-    "dialogo",
-)
-_DINHEIRO = re.compile(r"^\d{1,3}(?:\.\d{3})+(?:,\d{1,4})?$|^\d+(?:,\d{1,4})?$|^\d+\.\d{1,2}$")
+# 'Concorrência 12/2026' não é o 'Pregão 12/2026' do mesmo órgão. Sigla ambígua (CC, CP) fica de fora: a linha entra com aviso.
+MODALIDADES: dict[str, tuple[str, ...]] = {
+    "pregao": ("pregao", "pe", "pp"),
+    "concorrencia": ("concorrencia",),
+    "dispensa": ("dispensa", "dl"),
+    "inexigibilidade": ("inexigibilidade", "il"),
+    "credenciamento": ("credenciamento",),
+    "leilao": ("leilao",),
+    "concurso": ("concurso",),
+    "dialogo": ("dialogo",),
+    "tomada": ("tomada", "tp"),
+    "convite": ("convite",),
+}
+_DINHEIRO = re.compile(r"^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,4})?$|^\d+(?:,\d{1,4})?$|^\d+\.\d{1,2}$")
 
 
 def normalizar(texto: str) -> str:
@@ -99,7 +103,9 @@ class Linha:
     cnpj_empresa: str | None = None
     cnpj_orgao: str | None = None
     numero: tuple[str, int | None] | None = None
-    modalidade: str | None = None  # uma de MODALIDADES, se a planilha a escreveu junto do número
+    modalidade: str | None = (
+        None  # uma de MODALIDADES, da coluna própria ou escrita junto do número
+    )
     processo: str | None = None
     item: int | None = None
     orgao: str | None = None
@@ -118,6 +124,7 @@ def chave_numero(texto: str) -> tuple[str, int | None] | None:
     """'Pregão Eletrônico nº 012/2026' -> ('12', 2026). Sem ano: ('12', None). Sem número ou com dois diferentes: None."""
     if len(texto) > MAX_NUMERO:
         return None
+    texto = _MILHAR.sub(lambda m: m[0].replace(".", ""), texto)
     pares = {(n.lstrip("0") or "0", int(a)) for n, a in _NUMERO_ANO.findall(texto)}
     if pares:
         return pares.pop() if len(pares) == 1 else None
@@ -160,6 +167,13 @@ def ler_dinheiro(texto: str) -> Decimal | None:
     return v if v < Decimal(10) ** 14 else None
 
 
+def _modalidade(texto: str) -> str | None:
+    """A modalidade escrita no texto ('PE12/2026', 'Pregão Eletrônico'); nenhuma ou mais de uma: None."""
+    palavras = set(re.findall(r"[a-z]+", normalizar(texto[:MAX_NUMERO])))
+    achadas = [m for m, nomes in MODALIDADES.items() if palavras & set(nomes)]
+    return achadas[0] if len(achadas) == 1 else None
+
+
 def interpretar(celulas: Sequence[str], mapa: Mapping[str, int]) -> Linha:
     bruto = {c: celulas[i].strip() for c, i in mapa.items() if i < len(celulas)}
     r = Linha()
@@ -187,10 +201,11 @@ def interpretar(celulas: Sequence[str], mapa: Mapping[str, int]) -> Linha:
             r.erros.append("o número do edital virou data na planilha: corrija lá")
         else:
             r.numero = chave_numero(v)
-            escritas = [m3 for m3 in MODALIDADES if m3 in normalizar(v).split()]
-            r.modalidade = escritas[0] if len(escritas) == 1 else None
             if r.numero is None:
                 r.erros.append("número do edital não reconhecido")
+    r.modalidade = _modalidade(bruto.get("modalidade", "")) or _modalidade(
+        bruto.get("numero_edital", "")
+    )
     if v := bruto.get("item"):
         m2 = re.match(r"^(?:item|lote)?\s*(\d{1,6})$", normalizar(v))
         if m2:
@@ -235,6 +250,8 @@ class Edital:
     ano_publicacao: int | None
     abertura: datetime | None
     itens: Mapping[int, str]  # número do item -> id
+    municipio: str | None = None
+    uf: str | None = None
 
 
 def _mesmo_numero(linha: tuple[str, int | None], ed: Edital) -> bool:
@@ -306,6 +323,8 @@ def avaliar(
     edital, motivo = casar(linha, editais)
     if edital is None:
         return Avaliacao(Resultado.INCONSISTENTE, [motivo or "", *linha.avisos])
+    if linha.link_pncp is not None and (diferenca := _link_contradiz(linha, edital)):
+        return Avaliacao(Resultado.INCONSISTENTE, [diferenca, *linha.avisos])
     item_id = None
     if linha.item is not None:
         item_id = edital.itens.get(linha.item)
@@ -316,8 +335,8 @@ def avaliar(
                 edital.id,
             )
     motivos = [*linha.avisos, *_avisos_abertura(linha, edital, edital.id in acompanhados)]
-    if linha.link_pncp is None and linha.numero is not None and linha.numero[1] is None:
-        motivos.append(f"número sem o ano: confira se é mesmo o edital {edital.numero}")
+    if aviso := _aviso_identificacao(linha, edital):
+        motivos.insert(0, aviso)
     chave = (edital.id, item_id)
     if chave in vistos:
         return Avaliacao(
@@ -353,6 +372,32 @@ def aberturas_divergentes(
             (unica,) = instantes
             for x, _ in grupo:
                 x.abertura = unica
+
+
+def _link_contradiz(linha: Linha, ed: Edital) -> str | None:
+    """Link arrastado para baixo no Excel: o resto da linha fala de outro edital."""
+    if linha.numero is not None and ed.numero and not _mesmo_numero(linha.numero, ed):
+        return f"o link é do edital {ed.numero}, diferente do número escrito na linha"
+    if linha.cnpj_orgao is not None and linha.cnpj_orgao != ed.cnpj_orgao:
+        return f"o link é de um edital de {ed.orgao}, diferente do CNPJ do órgão na linha"
+    return None
+
+
+def _aviso_identificacao(linha: Linha, ed: Edital) -> str | None:
+    """O que a linha não diz e poderia ser de outro edital: a pessoa confere na prévia."""
+    local = f"{ed.orgao} ({ed.municipio or '?'}/{ed.uf or '?'})"
+    if linha.link_pncp is not None:
+        outro = linha.orgao is not None and normalizar(linha.orgao) != normalizar(ed.orgao)
+        return f"o link é de {local}: confira com o órgão escrito na linha" if outro else None
+    falta = []
+    if linha.numero is not None:
+        falta += ["o ano"] if linha.numero[1] is None else []
+        falta += ["a modalidade"] if not (linha.modalidade and ed.modalidade) else []
+    falta += ["o CNPJ do órgão"] if linha.cnpj_orgao is None else []
+    if not falta:
+        return None
+    numero = " ".join(x for x in (ed.modalidade, ed.numero) if x) or f"processo {ed.processo}"
+    return f"confira se é {numero}, {local}: não deu para comparar {', '.join(falta)}"
 
 
 def _avisos_abertura(linha: Linha, edital: Edital, acompanhado: bool) -> list[str]:

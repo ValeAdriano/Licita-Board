@@ -17,7 +17,7 @@ export const STATUS_IMPORTACAO: Record<StatusImportacao, string> = {
 
 // Os mesmos campos do worker (rules/planilha_agenda.py) e do banco (priv.mapear_importacao_agenda).
 export const CAMPOS_EDITAL = [
-  { campo: 'numero_edital', rotulo: 'Número do edital' }, { campo: 'orgao', rotulo: 'Órgão' }, { campo: 'cnpj_orgao', rotulo: 'CNPJ do órgão' },
+  { campo: 'numero_edital', rotulo: 'Número do edital' }, { campo: 'modalidade', rotulo: 'Modalidade' }, { campo: 'orgao', rotulo: 'Órgão' }, { campo: 'cnpj_orgao', rotulo: 'CNPJ do órgão' },
   { campo: 'processo', rotulo: 'Processo' }, { campo: 'link_pncp', rotulo: 'Link do edital no PNCP' },
 ]
 export const CAMPOS_EXTRAS = [

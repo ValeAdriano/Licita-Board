@@ -67,7 +67,7 @@ select throws_ok($$ select priv.mapear_importacao_agenda(tests.empresa_id('A'), 
 select throws_ok($$ select priv.mapear_importacao_agenda(tests.empresa_id('A'), (select id from g where nome = 'imp'), '{"orgao": 0, "numero_edital": 0}') $$, '22023', null, 'mesma coluna em dois campos');
 select throws_ok($$ select priv.mapear_importacao_agenda(tests.empresa_id('A'), (select id from g where nome = 'imp'), '{"numero_edital": 1}') $$, '22023', null, 'número sem órgão não identifica o edital');
 select throws_ok($$ select priv.mapear_importacao_agenda(tests.empresa_id('A'), (select id from g where nome = 'imp'), '[]') $$, '22023', null, 'mapeamento tem de ser objeto');
-select lives_ok($$ select priv.mapear_importacao_agenda(tests.empresa_id('A'), (select id from g where nome = 'imp'), '{"orgao": 0, "numero_edital": 1, "item": 2}') $$, 'A confirma o mapeamento');
+select lives_ok($$ select priv.mapear_importacao_agenda(tests.empresa_id('A'), (select id from g where nome = 'imp'), '{"orgao": 0, "numero_edital": 1, "modalidade": 2}') $$, 'A confirma o mapeamento');
 select throws_ok($$ select priv.confirmar_importacao_agenda(tests.empresa_id('A'), (select id from g where nome = 'imp'), '{"orgao": 0, "numero_edital": 1, "item": 2}') $$, '22023', null, 'não confirma sem a prévia pronta');
 select lives_ok($$ select priv.mapear_importacao_agenda(tests.empresa_id('A'), (select id from g where nome = 'imp'), '{"orgao": 0, "numero_edital": 1, "item": 2}') $$, 'prévia travada em calculando pode ser pedida de novo');
 select tests.sair();

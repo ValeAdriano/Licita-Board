@@ -111,7 +111,7 @@ function Andamento({ empresaId, id, aoRecomecar }: { empresaId: string; id: stri
               <Botao variante="secundario" disabled={envio.enviando} onClick={() => setRemapear(true)}>Mudar colunas</Botao>
             </div>
           </Cartao>
-          <PreviaPlanilha empresaId={empresaId} importacao={imp} />
+          <PreviaPlanilha key={JSON.stringify(imp.mapeamento)} empresaId={empresaId} importacao={imp} />
         </>
       ) : null}
       {imp.status === 'confirmada' ? (

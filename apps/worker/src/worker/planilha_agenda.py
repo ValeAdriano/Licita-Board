@@ -300,7 +300,7 @@ def _editais(conn: psycopg.Connection[Any], linhas: list[Linha]) -> list[Edital]
             if o["cnpj"] in cnpjs or (nomes and normalizar(o["razao_social"]) in nomes)
         ]
         cur.execute(
-            "select e.id, e.id_externo, o.cnpj, o.razao_social, e.numero_edital, e.modalidade, e.processo, e.data_publicacao, e.data_encerramento_propostas, "
+            "select e.id, e.id_externo, o.cnpj, o.razao_social, o.municipio, o.uf, e.numero_edital, e.modalidade, e.processo, e.data_publicacao, e.data_encerramento_propostas, "
             "(select jsonb_object_agg(i.numero_item, i.id) from pub.edital_itens i "
             "  where i.edital_id = e.id and i.tipo = 'item' and i.versao_final is null) as itens "
             "from pub.editais e join pub.orgaos o on o.id = e.orgao_id where e.orgao_id = any (%s)",
@@ -320,6 +320,8 @@ def _editais(conn: psycopg.Connection[Any], linhas: list[Linha]) -> list[Edital]
                 else None,
                 abertura=r["data_encerramento_propostas"],
                 itens={int(k): v for k, v in (r["itens"] or {}).items()},
+                municipio=r["municipio"],
+                uf=r["uf"],
             )
             for r in cur
         ]
