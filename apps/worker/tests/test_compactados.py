@@ -273,6 +273,10 @@ def test_arquivo_igual_que_agora_tem_virus_volta_bloqueado(conn: Any) -> None:
     aid = _primeiro_arquivo(conn)
     igual = ("anexo.pdf", pdf_simples("Anexo"))
     baixar(conn, aid, DownloadFalso(zip_de(igual)), S3Falso(), AvFalso())  # type: ignore[arg-type]
+    _admin(
+        "insert into pub.trechos (edital_id, arquivo_id, pagina, ordem, texto, origem_extracao) "
+        "select edital_id, id, 1, 0, 'Anexo', 'texto' from pub.edital_arquivos where titulo = 'anexo.pdf'"
+    )
     novo = _trocar(conn, aid, "Edital v2")
     depois = zip_de(igual, ("outro.pdf", pdf_simples("Outro")))
 
@@ -285,6 +289,9 @@ def test_arquivo_igual_que_agora_tem_virus_volta_bloqueado(conn: Any) -> None:
         ("anexo.pdf", "bloqueado", True),
         ("outro.pdf", "liberado", False),
     ]
+    # o texto que já tinha sido lido dele deixa de valer como evidência
+    assert _admin("select count(*) from pub.trechos") == [(1,)]
+    assert _admin("select count(*) from pub.trechos_vigentes") == [(0,)]
 
 
 @com_banco

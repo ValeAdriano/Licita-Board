@@ -87,6 +87,16 @@ def _itens(conn: psycopg.Connection[Any], edital_id: Any, c: Compra, versao: int
     )
 
 
+def reconferir_pareceres(conn: psycopg.Connection[Any], edital_id: Any, marca: str) -> None:
+    """O texto que vale mudou: reconfere os pareceres recursais que citam este edital, de qualquer empresa (inclusive depois da sessão)."""
+    conn.execute(
+        "select ops.enfileirar_pesquisa('validar_parecer', r.empresa_id, jsonb_build_object('parecer_id', r.id), 'parecer:' || r.id || ':texto:' || %s) "
+        "from priv.pareceres_recursais r join priv.participacoes p on p.id = r.participacao_id join priv.acompanhamentos ac on ac.id = p.acompanhamento_id "
+        "where ac.edital_id = %s and exists (select 1 from priv.parecer_achados c where c.parecer_id = r.id and c.citacao_edital is not null)",
+        (marca, edital_id),
+    )
+
+
 def _arquivos(
     conn: psycopg.Connection[Any], edital_id: Any, c: Compra, versao: int
 ) -> tuple[list[str], bool]:
@@ -109,6 +119,8 @@ def _arquivos(
         ).rowcount
         > 0
     )
+    if mudou:
+        reconferir_pareceres(conn, edital_id, f"versao:{versao}")
     novos: list[str] = []
     for a in c.arquivos:
         # O conflito é com a linha desta URL que nunca foi baixada (sem hash): ela é reaproveitada.

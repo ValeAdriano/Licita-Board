@@ -30,6 +30,7 @@ from worker.pesquisa.compactados import (
     ler,
 )
 from worker.pesquisa.http import ClienteHttp, ErroPermanente
+from worker.pesquisa.repositorio import reconferir_pareceres
 from worker.pesquisa.texto import Ocr, dividir, extrair
 
 log = logging.getLogger("worker.pesquisa.arquivos")
@@ -142,7 +143,8 @@ def _revalidar(
 
 
 def _refazer_analises(conn: psycopg.Connection[Any], edital_id: Any, marca: str) -> None:
-    """O texto que vale mudou, e com ele a conferência das citações: refaz as análises que citam este edital, de qualquer empresa."""
+    """O texto que vale mudou, e com ele a conferência das citações: refaz as análises e os pareceres que citam este edital, de qualquer empresa."""
+    reconferir_pareceres(conn, edital_id, marca)
     # shortcut: um job por arquivo e análise; se edital com centenas de arquivos pesar na fila, juntar num job por edital.
     conn.execute(
         "select ops.enfileirar_pesquisa('analisar_item', x.empresa_id, jsonb_build_object('analise_id', x.id), 'analise:' || x.id || ':texto:' || %s) "
@@ -252,9 +254,12 @@ def _registrar_filho(  # noqa: PLR0913
             ),
         )
         linha = cur.fetchone()
-    if linha is None or v.status != "liberado":
-        return 0 if linha is None else 1
+    if linha is None:
+        return 0
     filho = str(linha[0])
+    if v.status != "liberado":  # se o texto dele já valia como evidência, deixou de valer
+        _refazer_analises(conn, pai["edital_id"], f"{filho}:{pai['id']}")
+        return 1
     if v.tipo_real in COMPACTADOS:  # profundidade 1: guardado e verificado, mas não aberto
         _resultado_compactado(
             conn, filho, "pendente", "compactado dentro de compactado (profundidade 1)"

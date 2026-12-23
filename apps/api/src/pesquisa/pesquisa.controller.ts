@@ -168,7 +168,7 @@ export class PesquisaController {
       select t.id, t.arquivo_id as "arquivoId", a.titulo as "arquivoTitulo", t.pagina, t.origem_extracao as "origemExtracao",
              left(t.texto, 600) as texto
         from pub.trechos t join pub.edital_arquivos a on a.id = t.arquivo_id
-       where t.edital_id = ${id}::uuid and t.tsv @@ websearch_to_tsquery('pub.pt_unaccent', ${b.q})
+       where t.edital_id = ${id}::uuid and a.retirado_na_versao is null and a.status_arquivo <> 'bloqueado' and t.tsv @@ websearch_to_tsquery('pub.pt_unaccent', ${b.q})
        order by ts_rank(t.tsv, websearch_to_tsquery('pub.pt_unaccent', ${b.q})) desc, t.pagina limit 30`.execute(tx)).rows);
   }
 
