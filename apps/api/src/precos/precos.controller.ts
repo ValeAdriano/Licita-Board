@@ -15,12 +15,20 @@ const criarSchema = z.object({ produtoId: z.uuid().nullable().optional(), quanti
 const parametrosSchema = z.object({
   quantidade: dinheiro, margemDesejada: percentual, margemMinima: percentual, casas: z.number().int().min(2).max(6), arredondamento: z.enum(['half_up', 'truncar']),
   precoProposto: dinheiro.nullable().optional(), limiteInexequivel: percentual.nullable().optional(), meEpp: z.boolean().default(false), modalidade: z.enum(['pregao', 'outras']).nullable().optional(),
+  percentualEmpate: percentual.nullable().optional(), baseDisputa: z.enum(['unitario', 'total']).default('unitario'),
+}).strict();
+const preco6 = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/); // o unitário aceita até 6 casas
+const cenarioSchema = z.object({
+  tipo: z.enum(['inicial', 'alvo', 'minimo_autorizado', 'pos_negociacao']), precoUnit: preco6.optional(), origem: z.enum(['manual', 'resultado']).default('manual'),
+  melhorOferta: preco6.nullable().optional(), observacao: z.string().trim().max(500).nullable().optional(),
 }).strict();
 const linhaSchema = z.object({
   nome: z.string().trim().min(2).max(120), tipo: z.enum(TIPOS), categoria: z.enum(['custo', 'percentual']), forma: z.enum(['por_unidade', 'total_lote']).nullable().optional(),
   valor: dinheiro.nullable().optional(), percentual: percentual.nullable().optional(),
 }).strict();
-const aprovarSchema = z.object({ justificativa: z.string().trim().max(1000).nullable().optional(), stepUp: z.uuid().nullable().optional() }).strict();
+// precoUnit: o número que a pessoa viu na tela; se outro usuário o mudou, o banco recusa a aprovação.
+const aprovarSchema = z.object({ justificativa: z.string().trim().max(1000).nullable().optional(), stepUp: z.uuid().nullable().optional(), precoUnit: preco6.optional() }).strict();
+const aprovarCenarioSchema = aprovarSchema.required({ precoUnit: true });
 const historicoSchema = z.object({
   texto: z.string().trim().min(3).max(120).optional(),
   marca: z.string().trim().max(100).optional(),
@@ -58,6 +66,7 @@ export class PrecosController {
         select p.id, p.produto_id as "produtoId", p.quantidade::text as quantidade, p.valor_estimado_unit::text as "valorEstimadoUnit", p.margem_desejada_pct::text as "margemDesejada",
                p.margem_minima_pct::text as "margemMinima", p.casas_unitario as casas, p.arredondamento, p.preco_proposto_unit::text as "precoProposto",
                p.limite_inexequivel_pct::text as "limiteInexequivel", p.me_epp as "meEpp", p.modalidade_empate as modalidade,
+               p.percentual_empate_pct::text as "percentualEmpate", p.base_disputa as "baseDisputa", p.cenarios_fora_de_ordem as "cenariosForaDeOrdem",
                p.custo_direto_unit::text as "custoDiretoUnit", p.percentuais_sobre_preco::text as "percentuaisSobrePreco", p.preco_minimo_unit::text as "precoMinimoUnit",
                p.preco_oferta_unit::text as "precoOfertaUnit", p.preco_final_unit::text as "precoFinalUnit", p.total_proposta::text as "totalProposta",
                p.margem_bruta_pct::text as "margemBruta", p.margem_liquida_pct::text as "margemLiquida", p.diferenca_estimado_pct::text as "diferencaEstimado",
@@ -74,7 +83,18 @@ export class PrecosController {
           from priv.preco_linhas l left join core.usuarios u on u.id = l.validado_por
          where l.precificacao_id = ${(p as { id: string }).id}::uuid and l.empresa_id = ${empresa}::uuid and l.deleted_at is null order by l.created_at, l.id`.execute(tx)).rows : [];
       const produtos = (await sql`select id, codigo_interno as "codigoInterno", marca, modelo, descricao from priv.produtos where empresa_id = ${empresa}::uuid and deleted_at is null and status_comercial = 'ativo' order by codigo_interno limit 300`.execute(tx)).rows;
-      return { precificacao: p, item, linhas, produtos };
+      const cenarios = p ? (await sql`
+        select c.id, c.tipo, c.preco_informado_unit::text as "precoInformado", c.origem, c.observacao, c.melhor_oferta::text as "melhorOferta", c.preco_unit::text as "precoUnit",
+               c.total::text as total, c.margem_bruta_pct::text as "margemBruta", c.margem_liquida_pct::text as "margemLiquida", c.diferenca_estimado_pct::text as "diferencaEstimado",
+               c.abaixo_do_minimo as "abaixoDoMinimo", c.abaixo_do_autorizado as "abaixoDoAutorizado", c.risco_inexequivel as "riscoInexequivel", c.empate_ficto as "empateFicto",
+               c.empate_limite_unit::text as "empateLimite", c.cobre_melhor_oferta as "cobreMelhorOferta", c.erro_calculo as "erroCalculo", c.calculado_em as "calculadoEm",
+               c.aprovado_em as "aprovadoEm", u.nome as "aprovadoPor", c.justificativa_abaixo as "justificativaAbaixo", c.aprovacao_derrubada as "aprovacaoDerrubada"
+          from priv.cenarios_preco c left join core.usuarios u on u.id = c.aprovado_por
+         where c.precificacao_id = ${(p as { id: string }).id}::uuid and c.empresa_id = ${empresa}::uuid`.execute(tx)).rows : [];
+      // valor final registrado na disputa (o banco só devolve a quem vê a agenda): alimenta o pós-negociação quando a pessoa confirma
+      const valorFinalResultado = (await sql<{ v: string | null }>`
+        select valor_final::text as v from priv.resultados_item where participacao_id = ${id}::uuid and empresa_id = ${empresa}::uuid`.execute(tx)).rows[0]?.v ?? null;
+      return { precificacao: p, item, linhas, produtos, cenarios, valorFinalResultado };
     });
   }
 
@@ -93,7 +113,8 @@ export class PrecosController {
   async parametros(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
     const d = validar(parametrosSchema, corpo);
     await this.q(req, (tx) => sql`select priv.salvar_parametros_preco(${empresa}::uuid, ${id}::uuid, ${d.quantidade}::numeric, ${d.margemDesejada}::numeric, ${d.margemMinima}::numeric,
-      ${d.casas}::int, ${d.arredondamento}, ${d.precoProposto ?? null}::numeric, ${d.limiteInexequivel ?? null}::numeric, ${d.meEpp}, ${d.modalidade ?? null})`.execute(tx));
+      ${d.casas}::int, ${d.arredondamento}, ${d.precoProposto ?? null}::numeric, ${d.limiteInexequivel ?? null}::numeric, ${d.meEpp}, ${d.modalidade ?? null},
+      ${d.percentualEmpate ?? null}::numeric, ${d.baseDisputa})`.execute(tx));
     return { status: 'calculando' };
   }
 
@@ -126,7 +147,42 @@ export class PrecosController {
   @HttpCode(204)
   async aprovar(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
     const d = validar(aprovarSchema, corpo);
-    await this.q(req, (tx) => sql`select priv.aprovar_preco(${empresa}::uuid, ${id}::uuid, ${d.justificativa ?? null}, ${d.stepUp ?? null}::uuid)`.execute(tx));
+    await this.q(req, (tx) => sql`select priv.aprovar_preco(${empresa}::uuid, ${id}::uuid, ${d.justificativa ?? null}, ${d.stepUp ?? null}::uuid, ${d.precoUnit ?? null}::numeric)`.execute(tx));
+  }
+
+  // Cenários (spec 07 §9): a API guarda o preço informado; quem calcula é o worker, com os mesmos custos da precificação.
+  @Permissao('precos', 'editar')
+  @Post('empresas/:empresa/precificacoes/:id/cenarios')
+  @HttpCode(202)
+  async salvarCenario(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
+    const d = validar(cenarioSchema, corpo);
+    const r = await this.q(req, (tx) => sql<{ id: string }>`select priv.salvar_cenario_preco(${empresa}::uuid, ${id}::uuid, ${d.tipo}, ${d.precoUnit ?? null}::numeric, ${d.origem},
+      ${d.melhorOferta ?? null}::numeric, ${d.observacao ?? null}) as id`.execute(tx));
+    return { id: r.rows[0]?.id, status: 'calculando' };
+  }
+
+  @Permissao('precos', 'aprovar')
+  @Post('empresas/:empresa/cenarios-preco/:id/aprovar')
+  @HttpCode(204)
+  async aprovarCenario(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
+    const d = validar(aprovarCenarioSchema, corpo);
+    await this.q(req, (tx) => sql`select priv.aprovar_cenario_minimo(${empresa}::uuid, ${id}::uuid, ${d.precoUnit}::numeric, ${d.justificativa ?? null}, ${d.stepUp ?? null}::uuid)`.execute(tx));
+  }
+
+  @Permissao('precos', 'editar')
+  @Delete('empresas/:empresa/cenarios-preco/:id')
+  @HttpCode(204)
+  async removerCenario(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string) {
+    await this.q(req, (tx) => sql`select priv.remover_cenario_preco(${empresa}::uuid, ${id}::uuid)`.execute(tx));
+  }
+
+  // Só o número aprovado, para quem opera a sessão sem ver custos nem margens.
+  @Permissao('precos', 'visualizar')
+  @Get('empresas/:empresa/participacoes/:id/piso-autorizado')
+  async piso(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string) {
+    const r = await this.q(req, async (tx) => (await sql`
+      select piso_unit::text as piso, piso_total::text as "pisoTotal", base, aprovado_em as "aprovadoEm" from priv.piso_autorizado(${empresa}::uuid, ${id}::uuid)`.execute(tx)).rows[0]);
+    return r ?? { piso: null, pisoTotal: null, base: null, aprovadoEm: null };
   }
 
   // Histórico comercial de preços vencedores do PNCP (7.5): público em pub.precos_historicos, com camada privada só se houver precos/ver_custos_margens.

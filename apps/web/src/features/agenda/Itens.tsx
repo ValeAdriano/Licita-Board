@@ -16,7 +16,7 @@ const opcoes = (m: Record<string, string>) => Object.entries(m).map(([valor, rot
 export function Itens({ empresaId, d, responsaveis, podeCadastrar, podeEditar, aoMudar }: {
   empresaId: string; d: Detalhe; responsaveis: { id: string; nome: string }[]; podeCadastrar: boolean; podeEditar: boolean; aoMudar: () => void
 }) {
-  const { pode } = useAcesso()
+  const { empresa, pode } = useAcesso()
   const [marcados, setMarcados] = useState<Set<string>>(new Set())
   const [editando, setEditando] = useState<ItemPart | null>(null)
   const [resultadoDe, setResultadoDe] = useState<string | null>(null)
@@ -58,7 +58,7 @@ export function Itens({ empresaId, d, responsaveis, podeCadastrar, podeEditar, a
               </div>
               {i.participacaoId ? (
                 <span className="flex flex-wrap items-center gap-2">
-                  {pode('precos', 'ver_custos_margens') ? <Link to={`/agenda/participacoes/${i.participacaoId}/preco`}>Preço</Link> : null}
+                  {pode('precos', 'ver_custos_margens') || (pode('precos', 'visualizar') && !['JURIDICO', 'CLIENTE'].includes(empresa?.papel ?? '')) ? <Link to={`/agenda/participacoes/${i.participacaoId}/preco`}>{pode('precos', 'ver_custos_margens') ? 'Preço' : 'Mínimo autorizado'}</Link> : null}
                   {pode('analises', 'visualizar') ? <Link to={`/agenda/participacoes/${i.participacaoId}/analise`}>Análise técnica</Link> : null}
                   {podeEditar ? <Botao variante="secundario" onClick={() => setResultadoDe(i.participacaoId)}>Resultado</Botao> : null}
                   {podeEditar ? <Botao variante="secundario" onClick={() => setEditando(i)}>Editar</Botao> : null}

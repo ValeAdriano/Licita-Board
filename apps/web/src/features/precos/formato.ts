@@ -21,7 +21,15 @@ export function paraDecimal(v: string): string {
   const t = v.trim()
   return t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t
 }
-export const ehDecimal = (v: string): boolean => /^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,4})?$|^\d+\.\d{1,4}$/.test(v.trim())
+// "1.500" é recusado: pode ser mil e quinhentos ou um e meio, e a diferença viraria preço errado ("1.500,00" e "1,5" não deixam dúvida).
+const AMBIGUO = /^[1-9]\d{0,2}\.\d{3}$/
+export const ehDecimal = (v: string, casas: 4 | 6 = 4): boolean => {
+  const t = v.trim()
+  const forma = casas === 6 ? /^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,6})?$|^\d+\.\d{1,6}$/ : /^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,4})?$|^\d+\.\d{1,4}$/
+  return forma.test(t) && !AMBIGUO.test(t)
+}
+// O contrário: "1234.5000" da API para "1234,5" no campo.
+export const paraCampo = (v: string | null): string => semZeros(v ?? '').replace('.', ',')
 export const TIPO_LINHA: Record<string, string> = {
   aquisicao: 'Aquisição', frete: 'Frete', seguro: 'Seguro', instalacao: 'Instalação', acessorio: 'Acessórios', garantia_adicional: 'Garantia adicional',
   encargo_financeiro: 'Encargos financeiros', contingencia: 'Contingência', despesa_administrativa: 'Despesa administrativa', comissao: 'Comissão', tributo: 'Tributo', outro: 'Outro',

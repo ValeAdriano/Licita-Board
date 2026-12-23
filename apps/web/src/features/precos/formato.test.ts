@@ -24,6 +24,8 @@ describe('formatação de preços (sem number)', () => {
     expect(ehDecimal('12,5')).toBe(true)
     expect(ehDecimal('1.234,50')).toBe(true)
     expect(ehDecimal('1.5')).toBe(true)
+    expect(ehDecimal('1.500')).toBe(false) // mil e quinhentos ou um e meio?
+    expect(ehDecimal('0.500')).toBe(true)
     expect(ehDecimal('12,12345')).toBe(false)
     expect(ehDecimal('abc')).toBe(false)
   })

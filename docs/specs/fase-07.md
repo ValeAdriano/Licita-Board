@@ -280,9 +280,20 @@ Erros: `400` filtro inválido (valor não decimal, `de > ate`, texto curto); `40
 5. **Informação comercial privada:** **só nossa oferta, custo e margem exigem `precos/ver_custos_margens`**; vencedora e marca/modelo digitadas em `priv.resultados_item` seguem `agenda/visualizar` (Fase 09).
 6. **Marca/modelo:** **aceitar busca pelo texto do item e pelos nossos registros quando o PNCP não trouxer estruturado** (extração de marca em atas/contratos fica para a Fase 13.5).
 
-## 9. Bloco 7.4 · Cenários salvos de preço · **Rascunho**
+## 9. Bloco 7.4 · Cenários salvos de preço · **Aprovada**
 
-- **Status deste bloco:** `Rascunho` em 2026-11-12 (Claude Code, Q-42). **Aguarda aprovação do Adriano** e as respostas de §9.11; nada aqui vira código antes disso.
+- **Status deste bloco:** `Aprovada` em 2026-12-23 pela instrução do Adriano ("terminar o desenvolvimento do sistema"), com as recomendações de §9.11: 1a, 2b, 3a, 4a, 5a, 6 e 7. ⚖️ e 🧾 seguem **não validados** e parametrizados.
+- **Feito em 2026-12-23** (migration `20261223110000`, `rules/precos.py`, `worker/preco.py`, 4 rotas em `precos.controller.ts`, `Cenarios.tsx` e `Piso.tsx`). O que ficou diferente do texto abaixo:
+  - `melhor_oferta` (e não `melhor_oferta_unit`): vem na base da disputa (`precificacoes.base_disputa`, resposta 4a). `empate_ficto` ganhou o estado `nao_parametrizado`.
+  - Mudar insumo invalida o resultado **na hora** (`priv.invalidar_preco`), também o da precificação: antes dava para aprovar o número antigo enquanto o recálculo estava na fila. O worker trava a precificação durante o cálculo.
+  - A aprovação do preço preenche o cenário inicial; com proposta final, o inicial não muda.
+  - Aprovar o mínimo (e o preço) exige também `precos/ver_custos_margens`, e a tela manda o preço que mostrou: se outro usuário o mudou, a aprovação é recusada.
+  - O piso (2b) é negado aos papéis JURÍDICO e CLIENTE mesmo com `precos/visualizar`, como na tabela de §9.5; vale só a precificação que a tela mostra.
+  - Trocar a base da disputa apaga a melhor oferta informada (outra unidade); o unitário vindo do resultado é refeito.
+  - A reautenticação vale uma vez e registra o cenário em que foi usada; ela não é emitida já presa a um cenário (mesmo mecanismo das outras aprovações). CA-15 foi testado assim.
+  - A rota do piso devolve também o total e a base, porque há disputa pelo total. Nada de custo nem margem.
+  - Pós-negociação abaixo do mínimo gera selo na tela; não gera notificação.
+  - Fica para depois (5b): proposta final usando o preço pós-negociação.
 - **Fontes:** Prompt Mestre 7.4 (cenários: preço inicial, preço-alvo, preço mínimo autorizado, preço após negociação, margem resultante; empate ficto ME/EPP e direito de nova oferta; risco de inexequibilidade parametrizado), 7.2, 7.3, 7.5 (sigilo "Ver custos e margens"), 7.6 (alçada, reautenticação e justificativa abaixo do mínimo), 8.2 (proposta final "atualiza o preço final"), 9.2 (valores inicial/final, melhor lance); plano, Fase 07 ("Cenários: inicial, alvo, mínimo autorizado, pós-negociação; simulação de empate ficto ME/EPP") e Onda 5 (`priv.cenarios_preco`); regras 14 e 15. Código conferido: `rules/precos.py` (`calcular`, `empate_ficto`), `worker/preco.py`, `priv.precificacoes`/`priv.preco_linhas` (migration `20261111100000`), `priv.aprovar_preco` com step-up `preco_abaixo_minimo` (migration `20261123100000`), `apps/api/src/precos/precos.controller.ts`, `features/precos/Calculadora.tsx`.
 
 > **Princípios:** cenário é **o mesmo cálculo da precificação com outro preço unitário**, nunca outro conjunto de custos: as linhas de custo e os percentuais continuam sendo os de `priv.precificacoes` (um custo, uma verdade). Todo número de cenário (preço arredondado, total, margens, diferença para o estimado, abaixo do mínimo, inexequibilidade, empate ficto) sai de `rules/precos.py` em `Decimal` (regra 15, 100% de cobertura), gravado pelo worker; a API só grava o preço informado e enfileira. A IA não sugere cenário nem lance. O sistema **não dá lance** (regra 17): o "mínimo autorizado" é um limite interno para a pessoa que opera a sessão no portal.
@@ -318,7 +329,7 @@ Erros: `400` filtro inválido (valor não decimal, `de > ate`, texto curto); `40
 | RF-07.17 | Quatro cenários por precificação (inicial, alvo, mínimo autorizado, pós-negociação), no máximo um de cada tipo, com o preço unitário informado | 7.4, plano Fase 07 |
 | RF-07.18 | O resultado de cada cenário (preço arredondado, total = quantidade × unitário arredondado, margem bruta, margem líquida, diferença para o estimado, abaixo do mínimo, risco de inexequibilidade) é calculado em `rules/precos.py` com os insumos da precificação | 7.2, 7.3, 7.4, regra 15 |
 | RF-07.19 | Cenário guarda o hash dos insumos usados; mudar insumo recalcula todos os cenários e marca os aprovados como "aprovação derrubada" (com o motivo no histórico) | 7.3 "reproduzíveis e auditáveis", 7.6 |
-| RF-07.20 | Mínimo autorizado só vale aprovado por `precos/aprovar`; abaixo do mínimo comercial exige justificativa e reautenticação vinculada ao cenário | 7.6 |
+| RF-07.20 | Mínimo autorizado só vale aprovado por `precos/aprovar`; abaixo do mínimo comercial exige justificativa e reautenticação de uso único, registrada com o cenário | 7.6 |
 | RF-07.21 | Empate ficto: com `me_epp` e a melhor oferta informada, mostra se há direito de nova oferta, o valor-limite e se o mínimo autorizado cobre a melhor oferta; percentual é parâmetro da precificação, marcado "não validado" até o jurídico | 7.4, ⚖️ |
 | RF-07.22 | Risco de inexequibilidade por cenário só com critério parametrizado; sem critério, "não parametrizado" | 7.4, regra 15 |
 | RF-07.23 | Pós-negociação pode ser pré-preenchido com o valor final do resultado (Fase 09); nada é gravado sem ação humana; abaixo do mínimo autorizado gera alerta | 7.4, 9.2 |
@@ -431,7 +442,7 @@ Sem integração externa neste bloco.
 | --- | --- | --- |
 | CA-13 | Cada cenário reproduz exatamente o cálculo da precificação para o mesmo preço (sem float), com casos de borda de arredondamento e truncamento | pytest `rules/precos.py` (100%) |
 | CA-14 | Alterar quantidade ou um custo recalcula todos os cenários e derruba a aprovação do mínimo autorizado | pytest com banco + pgTAP |
-| CA-15 | Mínimo autorizado abaixo do mínimo comercial não é aprovado sem justificativa, sem `precos/aprovar` ou sem step-up do próprio cenário (step-up de outro cenário é recusado) | pgTAP + e2e |
+| CA-15 | Mínimo autorizado abaixo do mínimo comercial não é aprovado sem justificativa, sem `precos/aprovar` ou sem step-up (de uso único: o já usado em outro cenário é recusado) | pgTAP + e2e |
 | CA-16 | Empate ficto: com/sem direito e valor-limite conferidos à mão em casos conhecidos; sem percentual, "não parametrizado" | pytest + e2e |
 | CA-17 | Pós-negociação vindo do resultado só é gravado com a confirmação; abaixo do autorizado gera o alerta | e2e + teste de tela |
 | CA-18 | Sem `ver_custos_margens` nenhum cenário aparece; B nunca vê nem altera cenário de A (404) | pgTAP de isolamento + e2e A x B |
@@ -444,7 +455,7 @@ Sem integração externa neste bloco.
 | **T1** · cenários de A (o piso de lance, a informação comercial mais sensível) vistos por B | RLS `ver_custos_margens` + `comContexto`; 404 sem revelar | CA-18 |
 | **T1.3 (nova)** · piso de lance vaza dentro da empresa para quem não deveria ver margens | piso separado só com o número (pergunta 2), nunca margens; sem piso no push/e-mail | CA-19 |
 | **T6** · operador usa um mínimo autorizado velho (custos mudaram) na sessão | hash dos insumos; aprovação derrubada ao mudar insumo; tela marca "desatualizado" | CA-14 |
-| **T5.1b** · step-up de outra aprovação reaproveitado para aprovar o piso | step-up vinculado a `cenario:<id>` | CA-15 |
+| **T5.1b** · step-up de outra aprovação reaproveitado para aprovar o piso | step-up de uso único; o alvo `cenario:<id>` fica registrado no uso | CA-15 |
 | **T14** · pressão para "dar lance até o piso" automaticamente | regra 17: nenhum job/rota fala com portal; o piso é só informação | revisão + e2e de rotas |
 
 ### 9.11 Perguntas abertas

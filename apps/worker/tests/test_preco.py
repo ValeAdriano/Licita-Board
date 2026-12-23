@@ -62,6 +62,7 @@ def cena() -> Any:
     conn.commit()
     yield {"conn": conn, "emp": emp, "prec": str(prec)}
     conn.close()
+    _admin("delete from priv.cenarios_preco")
     _admin("delete from priv.preco_linhas")
     _admin("delete from priv.precificacoes")
     _admin("delete from priv.participacoes")
@@ -122,3 +123,90 @@ def test_entrada_invalida_grava_o_erro_e_limpa_o_resultado(cena: Any) -> None:
 def test_precificacao_de_outra_empresa_e_ignorada(cena: Any) -> None:
     assert calcular_precificacao(cena["conn"], cena["prec"], str(uuid.uuid4())) is None
     assert _res(cena)[2] is None  # nada foi calculado
+
+
+def _cenario(c: dict[str, Any], tipo: str, preco: str, melhor: str | None = None) -> str:
+    return str(
+        _admin(
+            "insert into priv.cenarios_preco (empresa_id, precificacao_id, tipo, preco_informado_unit, melhor_oferta) values (%s, %s, %s, %s, %s) returning id",
+            c["emp"], c["prec"], tipo, D(preco), None if melhor is None else D(melhor),
+        )[0][0]
+    )  # fmt: skip
+
+
+def _aprovar(cenario: str) -> None:
+    _admin(
+        "with u as (insert into core.usuarios (nome, email) values ('Aprova', %s) returning id) "
+        "update priv.cenarios_preco set aprovado_por = u.id, aprovado_em = now() from u where cenarios_preco.id = %s",
+        f"aprova-{uuid.uuid4()}@exemplo.com.br", cenario,
+    )  # fmt: skip
+
+
+def _cen(cenario: str, *colunas: str) -> Any:
+    return _admin(f"select {', '.join(colunas)} from priv.cenarios_preco where id = %s", cenario)[0]
+
+
+def test_cenarios_calculados_com_piso_e_empate(cena: Any) -> None:
+    _admin(
+        "update priv.precificacoes set me_epp = true, percentual_empate_pct = 5 where id = %s",
+        cena["prec"],
+    )
+    minimo = _cenario(cena, "minimo_autorizado", "112", "111")
+    pos = _cenario(cena, "pos_negociacao", "111.999")
+    calcular_precificacao(cena["conn"], cena["prec"], cena["emp"])
+    assert _cen(pos, "preco_unit", "abaixo_do_autorizado") == (D("112.000000"), None)
+    assert _cen(minimo, "total", "margem_bruta_pct", "abaixo_do_minimo", "risco_inexequivel") == (
+        D("1120.0000"),
+        D("10.7143"),
+        False,
+        "RISCO",
+    )
+    assert _cen(minimo, "empate_ficto", "empate_limite_unit", "cobre_melhor_oferta") == (
+        "com_direito",
+        D("116.550000"),
+        False,
+    )
+    # o piso só vale para os outros cenários depois de aprovado, e recalcular não derruba a aprovação
+    _aprovar(minimo)
+    _admin("update priv.cenarios_preco set preco_informado_unit = 111.99 where id = %s", pos)
+    calcular_precificacao(cena["conn"], cena["prec"], cena["emp"])
+    assert _cen(pos, "abaixo_do_autorizado") == (True,)
+    assert _cen(minimo, "aprovado_em is not null", "aprovacao_derrubada") == (True, False)
+    assert _admin(
+        "select cenarios_fora_de_ordem from priv.precificacoes where id = %s", cena["prec"]
+    )[0] == (True,)
+
+
+def test_mudar_insumo_derruba_o_piso_e_recalcula_tudo(cena: Any) -> None:
+    minimo, alvo = (
+        _cenario(cena, "minimo_autorizado", "112"),
+        _cenario(cena, "alvo", "115"),
+    )
+    calcular_precificacao(cena["conn"], cena["prec"], cena["emp"])
+    _aprovar(minimo)
+    _admin("update priv.preco_linhas set valor = 105 where precificacao_id = %s", cena["prec"])
+    calcular_precificacao(cena["conn"], cena["prec"], cena["emp"])
+    assert _cen(
+        minimo, "aprovado_em", "aprovado_por", "aprovacao_derrubada", "abaixo_do_minimo"
+    ) == (
+        None,
+        None,
+        True,
+        True,
+    )
+    assert _cen(alvo, "margem_bruta_pct", "abaixo_do_autorizado") == (D("8.6957"), None)
+
+
+def test_erro_de_calculo_limpa_o_cenario(cena: Any) -> None:
+    alvo = _cenario(cena, "alvo", "115")
+    calcular_precificacao(cena["conn"], cena["prec"], cena["emp"])
+    _admin(
+        "update priv.precificacoes set quantidade = 10, margem_desejada_pct = 99 where id = %s",
+        cena["prec"],
+    )
+    _admin(
+        "insert into priv.preco_linhas (empresa_id, precificacao_id, nome, tipo, categoria, percentual) values (%s, %s, 'Tributos', 'tributo', 'percentual', 5)",
+        cena["emp"], cena["prec"],
+    )  # fmt: skip
+    assert calcular_precificacao(cena["conn"], cena["prec"], cena["emp"]) is False
+    assert _cen(alvo, "preco_unit", "erro_calculo is not null") == (None, True)

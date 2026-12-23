@@ -1,22 +1,24 @@
 import { useState } from 'react'
 import { chamar } from '../../api/cliente'
-import { AreaTexto, Aviso, Botao, Campo, Etiqueta, Legenda, Selecao, Vazio } from '../../ui'
+import { AreaTexto, Aviso, Botao, Caixa, Campo, Etiqueta, Legenda, Selecao, Vazio } from '../../ui'
 import { useAcesso } from '../acesso/contexto'
 import { useEnvio } from '../acesso/conta/useEnvio'
 import { useGet } from '../acesso/useGet'
 import { useReautenticacao } from '../acesso/useReautenticacao'
 import { dataHoraSP } from '../agenda/comum'
-import { ehDecimal, paraDecimal, pct, reais, semZeros, TIPO_LINHA } from './formato'
+import { Cenarios, type Cenario } from './Cenarios'
+import { ehDecimal, paraCampo, paraDecimal, pct, reais, semZeros, TIPO_LINHA } from './formato'
 
 export interface Precificacao {
   id: string; quantidade: string; valorEstimadoUnit: string | null; margemDesejada: string; margemMinima: string; casas: number; arredondamento: string
   precoProposto: string | null; limiteInexequivel: string | null; meEpp: boolean; modalidade: string | null
+  percentualEmpate: string | null; baseDisputa: 'unitario' | 'total'; cenariosForaDeOrdem: boolean
   custoDiretoUnit: string | null; percentuaisSobrePreco: string | null; precoMinimoUnit: string | null; precoOfertaUnit: string | null; precoFinalUnit: string | null
   totalProposta: string | null; margemBruta: string | null; margemLiquida: string | null; diferencaEstimado: string | null; abaixoDoMinimo: boolean | null
   riscoInexequivel: string | null; erroCalculo: string | null; calculadoEm: string | null; justificativaAbaixo: string | null; aprovadoEm: string | null; aprovadoPor: string | null
 }
 export interface LinhaPreco { id: string; nome: string; tipo: string; categoria: 'custo' | 'percentual'; forma: string | null; valor: string | null; percentual: string | null; validadoEm: string | null; validadoPor: string | null }
-export interface DadosPreco { precificacao: Precificacao | null; item: { numeroItem: number | null; descricao: string | null; quantidade: string | null; unidadeMedida: string | null; valorUnitarioEstimado: string | null } | null; linhas: LinhaPreco[]; produtos: { id: string; codigoInterno: string; marca: string | null; modelo: string | null; descricao: string }[] }
+export interface DadosPreco { precificacao: Precificacao | null; item: { numeroItem: number | null; descricao: string | null; quantidade: string | null; unidadeMedida: string | null; valorUnitarioEstimado: string | null } | null; linhas: LinhaPreco[]; produtos: { id: string; codigoInterno: string; marca: string | null; modelo: string | null; descricao: string }[]; cenarios: Cenario[]; valorFinalResultado: string | null }
 
 // Calculadora de preços do item. Quem calcula é o sistema (código com Decimal, nunca a IA nem o navegador); aqui só se
 // informam custos e parâmetros. Valores monetários trafegam como texto decimal. 🧾 Tributos só valem validados pelo responsável.
@@ -46,6 +48,7 @@ export function Calculadora({ empresaId, participacaoId, d, podeEditar, podeApro
       <Linhas empresaId={empresaId} p={p} linhas={d.linhas} podeEditar={podeEditar} podeAprovar={podeAprovar} aoMudar={aoMudar} />
       <Parametros empresaId={empresaId} p={p} podeEditar={podeEditar} aoMudar={aoMudar} />
       <Aprovacao empresaId={empresaId} p={p} podeAprovar={podeAprovar} aoMudar={aoMudar} />
+      <Cenarios empresaId={empresaId} p={p} cenarios={d.cenarios} linhas={d.linhas} valorFinalResultado={d.valorFinalResultado} podeEditar={podeEditar} podeAprovar={podeAprovar} aoMudar={aoMudar} />
     </div>
   )
 }
@@ -153,12 +156,12 @@ function Resultado({ p }: { p: Precificacao }) {
   return (
     <section className="flex flex-col gap-3 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-6" aria-labelledby="h-res">
       <h2 id="h-res">Resultado</h2>
-      {p.calculadoEm === null ? <Aviso tipo="info" texto="Calculando… atualize em instantes." /> : null}
+      {p.calculadoEm === null ? <p role="status" className="text-sm text-tertiary">Calculando…</p> : null}
       <Aviso texto={p.erroCalculo} />
-      {p.abaixoDoMinimo ? <Aviso tipo="atencao" texto="O preço final está ABAIXO do preço mínimo (margem mínima). A aprovação exige justificativa e quem tem permissão de aprovar." /> : null}
-      {p.riscoInexequivel === 'RISCO' ? <Aviso tipo="atencao" texto={`Risco de inexequibilidade: o preço final está abaixo de ${pct(p.limiteInexequivel)} do valor estimado.`} /> : null}
+      {p.abaixoDoMinimo && p.calculadoEm !== null ? <Aviso tipo="atencao" texto="O preço final está ABAIXO do preço mínimo (margem mínima). A aprovação exige justificativa e quem tem permissão de aprovar." /> : null}
+      {p.riscoInexequivel === 'RISCO' && p.calculadoEm !== null ? <Aviso tipo="atencao" texto={`Risco de inexequibilidade: o preço final está abaixo de ${pct(p.limiteInexequivel)} do valor estimado.`} /> : null}
       {p.riscoInexequivel === 'NAO_PARAMETRIZADO' && p.calculadoEm ? <Legenda>Inexequibilidade: critério não parametrizado (⚖️ informe o limite do edital para avaliar).</Legenda> : null}
-      {p.precoFinalUnit !== null ? (
+      {p.precoFinalUnit !== null && p.calculadoEm !== null ? (
         <div className="flex flex-col">
           {linha('Custo direto por unidade', reais(p.custoDiretoUnit, 4))}
           {linha('Percentuais sobre o preço (tributos, comissão...)', pct(p.percentuaisSobrePreco))}
@@ -221,10 +224,9 @@ function Linhas({ empresaId, p, linhas, podeEditar, podeAprovar, aoMudar }: { em
 }
 
 function Parametros({ empresaId, p, podeEditar, aoMudar }: { empresaId: string; p: Precificacao; podeEditar: boolean; aoMudar: () => void }) {
-  const virgula = (v: string | null) => (v ?? '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '').replace('.', ',')
-  const [f, setF] = useState({ qtd: virgula(p.quantidade), desejada: virgula(p.margemDesejada), minima: virgula(p.margemMinima), casas: String(p.casas), modo: p.arredondamento, proposto: virgula(p.precoProposto), limite: virgula(p.limiteInexequivel) })
+  const [f, setF] = useState({ qtd: paraCampo(p.quantidade), desejada: paraCampo(p.margemDesejada), minima: paraCampo(p.margemMinima), casas: String(p.casas), modo: p.arredondamento, proposto: paraCampo(p.precoProposto), limite: paraCampo(p.limiteInexequivel), meEpp: p.meEpp, empate: paraCampo(p.percentualEmpate), base: p.baseDisputa })
   const { enviando, erro, ok, enviar } = useEnvio()
-  const valido = ehDecimal(f.qtd) && ehDecimal(f.desejada) && ehDecimal(f.minima) && (f.proposto === '' || ehDecimal(f.proposto)) && (f.limite === '' || ehDecimal(f.limite))
+  const valido = ehDecimal(f.qtd) && ehDecimal(f.desejada) && ehDecimal(f.minima) && (f.proposto === '' || ehDecimal(f.proposto)) && (f.limite === '' || ehDecimal(f.limite)) && (f.empate === '' || ehDecimal(f.empate))
   return (
     <section className="flex flex-col gap-4 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-6" aria-labelledby="h-par">
       <h2 id="h-par">Parâmetros do edital e da margem</h2>
@@ -238,11 +240,15 @@ function Parametros({ empresaId, p, podeEditar, aoMudar }: { empresaId: string; 
         <Selecao rotulo="Arredondamento" value={f.modo} onChange={(v) => setF({ ...f, modo: v })} opcoes={[{ valor: 'half_up', rotulo: 'Arredondar (meio para cima)' }, { valor: 'truncar', rotulo: 'Truncar' }]} />
         <Campo rotulo="Preço unitário proposto (opcional)" inputMode="decimal" value={f.proposto} onChange={(v) => setF({ ...f, proposto: v })} dica="Vazio usa o preço de oferta calculado." disabled={!podeEditar} />
         <Campo rotulo="Limite de inexequibilidade (% do estimado, opcional)" inputMode="decimal" value={f.limite} onChange={(v) => setF({ ...f, limite: v })} dica="⚖️ Critério do edital. Vazio = não avaliado." disabled={!podeEditar} />
+        <Selecao rotulo="A disputa é por" value={f.base} onChange={(v) => setF({ ...f, base: v === 'total' ? 'total' : 'unitario' })} opcoes={[{ valor: 'unitario', rotulo: 'Preço por unidade' }, { valor: 'total', rotulo: 'Preço total do item' }]} />
+        <div className="flex items-center"><Caixa rotulo="A empresa disputa como ME/EPP" marcado={f.meEpp} onChange={(v) => setF({ ...f, meEpp: v })} desabilitado={!podeEditar} /></div>
+        {f.meEpp ? <Campo rotulo="Percentual do empate ficto (%, opcional)" inputMode="decimal" value={f.empate} onChange={(v) => setF({ ...f, empate: v })} dica="⚖️ Referência não validada pelo jurídico: 5% no pregão, 10% nas demais. Vazio = não calculado." disabled={!podeEditar} /> : null}
       </div>
       {podeEditar ? <div><Botao carregando={enviando} disabled={!valido} onClick={() => void enviar(async () => {
         await chamar('POST', `/empresas/${empresaId}/precificacoes/${p.id}/parametros`, {
           quantidade: paraDecimal(f.qtd), margemDesejada: paraDecimal(f.desejada), margemMinima: paraDecimal(f.minima), casas: Number(f.casas), arredondamento: f.modo,
-          precoProposto: f.proposto ? paraDecimal(f.proposto) : null, limiteInexequivel: f.limite ? paraDecimal(f.limite) : null, meEpp: p.meEpp, modalidade: p.modalidade,
+          precoProposto: f.proposto ? paraDecimal(f.proposto) : null, limiteInexequivel: f.limite ? paraDecimal(f.limite) : null, meEpp: f.meEpp, modalidade: p.modalidade,
+          percentualEmpate: f.empate ? paraDecimal(f.empate) : null, baseDisputa: f.base,
         })
         aoMudar()
         return 'Salvo. Recalculando…'
@@ -266,7 +272,7 @@ function Aprovacao({ empresaId, p, podeAprovar, aoMudar }: { empresaId: string; 
       {podeAprovar && !p.aprovadoEm ? (
         <>
           {precisaJustificar ? <AreaTexto rotulo="Justificativa (obrigatória: preço abaixo do mínimo)" value={just} onChange={setJust} maxLength={1000} /> : null}
-          <div><Botao carregando={enviando} disabled={!pronto || (precisaJustificar && just.trim().length < 10)} onClick={() => void enviar(async () => { await reaut.executar(async (stepUp) => { await chamar('POST', `/empresas/${empresaId}/precificacoes/${p.id}/aprovar`, { justificativa: just.trim() || null, stepUp }); aoMudar() }) })}>Aprovar preço</Botao>{reaut.modal}</div>
+          <div><Botao carregando={enviando} disabled={!pronto || (precisaJustificar && just.trim().length < 10)} onClick={() => void enviar(async () => { await reaut.executar(async (stepUp) => { await chamar('POST', `/empresas/${empresaId}/precificacoes/${p.id}/aprovar`, { precoUnit: p.precoFinalUnit, justificativa: just.trim() || null, stepUp }); aoMudar() }) })}>Aprovar preço</Botao>{reaut.modal}</div>
         </>
       ) : null}
     </section>

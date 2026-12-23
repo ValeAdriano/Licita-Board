@@ -91,6 +91,50 @@ describe('preços: fluxo, sigilo e A x B', () => {
     expect(((await http().get(`/empresas/${empA}/participacoes/${part}/preco`).set(bearer(a)).expect(200)).body as { precificacao: { aprovadoEm: string | null } }).precificacao.aprovadoEm).toBeNull();
   });
 
+  it('cenários: preço como texto, alçada do piso com step-up, insumo derruba, piso sem margens e A x B', async () => {
+    const cen = (t: string, corpo: object, e = empA, id = prec) => http().post(`/empresas/${e}/precificacoes/${id}/cenarios`).set(bearer(t)).send(corpo);
+    const ler = async () => ((await http().get(`/empresas/${empA}/participacoes/${part}/preco`).set(bearer(a)).expect(200)).body as { cenarios: Record<string, unknown>[] }).cenarios;
+    await cen(editor, { tipo: 'alvo', precoUnit: 120 }).expect(400); // number não é aceito
+    await cen(editor, { tipo: 'alvo', precoUnit: '-1' }).expect(400);
+    await cen(editor, { tipo: 'livre', precoUnit: '1' }).expect(400);
+    await cen(editor, { tipo: 'alvo' }).expect(400); // sem preço
+    await cen(editor, { tipo: 'pos_negociacao', origem: 'resultado' }).expect(400); // sem resultado registrado
+    await cen(editor, { tipo: 'alvo', precoUnit: '120.123456' }).expect(202);
+    const piso = ((await cen(editor, { tipo: 'minimo_autorizado', precoUnit: '105', melhorOferta: '100' }).expect(202)).body as { id: string }).id;
+    const c = (await ler()).find((x) => x.id === piso);
+    expect(c).toMatchObject({ precoInformado: '105.000000', melhorOferta: '100.000000', precoUnit: null, calculadoEm: null, aprovadoEm: null }); // quem calcula é o worker
+
+    const aprovar = (t: string, corpo: object, e = empA) => http().post(`/empresas/${e}/cenarios-preco/${piso}/aprovar`).set(bearer(t)).send(corpo);
+    const just = 'Cliente estratégico, piso aprovado pela diretoria';
+    await aprovar(editor, { precoUnit: '105', justificativa: just }).expect(404); // sem precos/aprovar
+    await aprovar(a, { precoUnit: '105', justificativa: just }).expect(400); // ainda não calculado
+    await admin.query(`update priv.precificacoes set calculado_em = now(), hash_insumos = repeat('a', 64) where id = $1`, [prec]);
+    await admin.query(`update priv.cenarios_preco set calculado_em = now(), hash_insumos = repeat('a', 64), preco_unit = 105, total = 1050, abaixo_do_minimo = true where id = $1`, [piso]);
+    await aprovar(a, { precoUnit: '105' }).expect(400);
+    await aprovar(a, { justificativa: just }).expect(400); // sem o preço que viu
+    await aprovar(a, { precoUnit: '104.99', justificativa: just }).expect(400); // mudou depois que a tela abriu
+    await aprovar(a, { precoUnit: '105', justificativa: just }).expect(403);
+    const pisoDe = async (t: string) => (await http().get(`/empresas/${empA}/participacoes/${part}/piso-autorizado`).set(bearer(t)).expect(200)).body as Record<string, unknown>;
+    expect((await pisoDe(semCustos)).piso).toBeNull(); // não aprovado não aparece
+    const su = await stepUp(app, a, 'preco_abaixo_minimo'); a = su.token;
+    await aprovar(a, { precoUnit: '105', justificativa: just, stepUp: su.id }).expect(204);
+    const visto = await pisoDe(semCustos);
+    expect(visto).toMatchObject({ piso: '105.000000', pisoTotal: '1050.0000', base: 'unitario' });
+    expect(Object.keys(visto).sort()).toEqual(['aprovadoEm', 'base', 'piso', 'pisoTotal']); // nada de custo nem margem
+
+    for (const e of [empA, empB]) {
+      await cen(b, { tipo: 'alvo', precoUnit: '1' }, e).expect(404);
+      await aprovar(b, { precoUnit: '105', justificativa: just }, e).expect(404);
+      await http().delete(`/empresas/${e}/cenarios-preco/${piso}`).set(bearer(b)).expect(404);
+      await http().get(`/empresas/${e}/participacoes/${part}/piso-autorizado`).set(bearer(b)).expect(404);
+    }
+    await http().post(`/empresas/${empA}/precificacoes/${prec}/parametros`).set(bearer(editor)).send({ quantidade: '11', margemDesejada: '20', margemMinima: '10', casas: 2, arredondamento: 'half_up', meEpp: true, percentualEmpate: '5', baseDisputa: 'total' }).expect(202);
+    expect((await ler()).find((x) => x.id === piso)).toMatchObject({ aprovadoEm: null, aprovacaoDerrubada: true, calculadoEm: null });
+    expect((await pisoDe(semCustos)).piso).toBeNull();
+    await http().delete(`/empresas/${empA}/cenarios-preco/${piso}`).set(bearer(editor)).expect(204);
+    expect(await ler()).toHaveLength(1);
+  });
+
   it('A x B: B não lê custos nem altera nada de A, nem descobre ids', async () => {
     await http().get(`/empresas/${empA}/participacoes/${part}/preco`).set(bearer(b)).expect(404);
     await http().post(`/empresas/${empA}/participacoes/${part}/preco`).set(bearer(b)).send({}).expect(404);

@@ -18,8 +18,8 @@ select throws_ok($$ select priv.criar_precificacao(tests.empresa_id('A'), (selec
 select lives_ok($$ select priv.adicionar_linha_preco(tests.empresa_id('A'), (select id from g where nome = 'novo'), 'Aquisição', 'aquisicao', 'custo', 'por_unidade', 100, null) $$, 'adiciona custo por unidade');
 select lives_ok($$ select priv.adicionar_linha_preco(tests.empresa_id('A'), (select id from g where nome = 'novo'), 'ICMS (teste)', 'tributo', 'percentual', null, null, 12) $$, 'adiciona percentual sobre o preço');
 select throws_ok($$ select priv.adicionar_linha_preco(tests.empresa_id('A'), (select id from g where nome = 'novo'), 'Mista', 'frete', 'custo', 'por_unidade', 1, 5) $$, '23514', null, 'custo não pode ter percentual junto');
-select throws_ok($$ select priv.salvar_parametros_preco(tests.empresa_id('A'), (select id from g where nome = 'novo'), 5, 100, 0, 2, 'half_up', null, null, false, null) $$, '23514', null, 'margem de 100% é recusada');
-select lives_ok($$ select priv.salvar_parametros_preco(tests.empresa_id('A'), (select id from g where nome = 'novo'), 5, 20, 10, 2, 'half_up', null, null, false, null) $$, 'salva parâmetros');
+select throws_ok($$ select priv.salvar_parametros_preco(tests.empresa_id('A'), (select id from g where nome = 'novo'), 5, 100, 0, 2, 'half_up', null, null, false, null, null, 'unitario') $$, '23514', null, 'margem de 100% é recusada');
+select lives_ok($$ select priv.salvar_parametros_preco(tests.empresa_id('A'), (select id from g where nome = 'novo'), 5, 20, 10, 2, 'half_up', null, null, false, null, null, 'unitario') $$, 'salva parâmetros');
 select tests.sair();
 select is((select count(*)::int from ops.jobs where tipo = 'calcular_preco'), 4, 'cada mudança de insumo enfileira o recálculo (a API não calcula)');
 
