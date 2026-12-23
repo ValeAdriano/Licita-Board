@@ -22,6 +22,7 @@ import PaginaOportunidades from './pages/Oportunidades'
 import Conta from './pages/Conta'
 import Entrar from './pages/Entrar'
 import Equipe from './pages/Equipe'
+import ImportarAgenda from './pages/ImportarAgenda'
 import Inicio from './pages/Inicio'
 import Layout from './pages/Layout'
 import Mfa from './pages/Mfa'
@@ -69,6 +70,7 @@ export function Rotas() {
             <Route index element={<Inicio />} />
             <Route path="notificacoes" element={<Notificacoes />} />
             <Route path="agenda" element={<Agenda />} />
+            <Route path="agenda/importar" element={<ImportarAgenda />} />
             <Route path="agenda/acompanhamentos/:id" element={<Acompanhamento />} />
             <Route path="agenda/participacoes/:id/analise" element={<Analise />} />
             <Route path="agenda/participacoes/:id/preco" element={<Preco />} />

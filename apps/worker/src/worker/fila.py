@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 from psycopg.rows import dict_row
 
+from worker import planilha_agenda
 from worker.agenda import calcular_acompanhamento, garantir_feriados
 from worker.agenda_alertas import TIPO as TIPO_EVENTO
 from worker.agenda_alertas import processar as alertas_da_agenda
@@ -104,6 +105,7 @@ class Handlers:
             "apurar_cobertura": self.apurar_cobertura,
             "calcular_prazos": self.calcular_prazos,
             "checklist_documental": self.checklist_documental,
+            "previa_importacao_agenda": self.previa_importacao_agenda,
             "email_agenda": self.email_agenda,
             "analisar_item": self.analisar_item,
             "calcular_preco": self.calcular_preco,
@@ -130,7 +132,15 @@ class Handlers:
             tipos["verificar_arquivo"] = self.verificar_arquivo
             tipos["baixar_arquivo_edital"] = self.baixar_arquivo_edital
             tipos["extrair_texto"] = self.extrair_texto
+            tipos["ler_importacao_agenda"] = self.ler_importacao_agenda
         return tipos
+
+    def ler_importacao_agenda(self, conn: psycopg.Connection[Any], job: Job) -> None:
+        assert self._s3 is not None  # noqa: S101 - só registrado ligado
+        planilha_agenda.ler(conn, str(job["payload"]["importacao_id"]), self._s3, job["empresa_id"])
+
+    def previa_importacao_agenda(self, conn: psycopg.Connection[Any], job: Job) -> None:
+        planilha_agenda.previa(conn, str(job["payload"]["importacao_id"]), job["empresa_id"])
 
     def verificar_arquivo(self, conn: psycopg.Connection[Any], job: Job) -> None:
         assert self._s3 is not None and self._antivirus is not None  # noqa: S101 - só registrado ligado
@@ -564,7 +574,16 @@ def alertas_do_dia(conn: psycopg.Connection[Any], hoje: dt.date, ultimo: dt.date
 # Jobs longos da pesquisa de editais (coleta de horas, downloads, OCR) rodam num consumidor próprio:
 # e-mail, push, verificação de documentos e o agendador não esperam atrás deles. Dentro do grupo,
 # a coleta passa na frente dos downloads (a das 07h não fica atrás de centenas de arquivos).
-PESADOS = frozenset({"coletar_fonte", "baixar_arquivo_edital", "extrair_texto", "indexar_trechos"})
+PESADOS = frozenset(
+    {
+        "coletar_fonte",
+        "baixar_arquivo_edital",
+        "extrair_texto",
+        "indexar_trechos",
+        "ler_importacao_agenda",
+        "previa_importacao_agenda",
+    }
+)
 PRIORIDADE_PESADOS = frozenset({"coletar_fonte"})
 
 

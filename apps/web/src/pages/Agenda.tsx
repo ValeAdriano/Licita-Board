@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useAcesso } from '../features/acesso/contexto'
 import { useGet } from '../features/acesso/useGet'
 import { AssinaturaCalendario } from '../features/agenda/AssinaturaCalendario'
@@ -10,7 +10,7 @@ import { ABERTOS, inicioDoDia, hojeSP, somarDias, TIPO_EVENTO } from '../feature
 import { ListaEventos } from '../features/agenda/ListaEventos'
 import { Resumo } from '../features/agenda/Resumo'
 import { Historico } from '../features/resultados/Historico'
-import { Abas, Botao, CabecalhoPagina, Etiqueta, Pagina, Selecao, AvisoNota } from '../ui'
+import { Abas, Botao, CabecalhoPagina, Pagina, Selecao, AvisoNota } from '../ui'
 
 type Aba = 'calendario' | 'prazos' | 'acompanhados' | 'resultados' | 'configuracao'
 const SITUACOES = [
@@ -26,6 +26,7 @@ const PERIODOS = [
 export default function Agenda() {
   const { empresa, pode } = useAcesso()
   const [params, setParams] = useSearchParams()
+  const navegar = useNavigate()
   const [situacao, setSituacao] = useState('abertos')
   const [tipo, setTipo] = useState('')
   const [responsavel, setResponsavel] = useState('')
@@ -63,7 +64,7 @@ export default function Agenda() {
               <Botao variante="secundario" onClick={() => window.location.assign(`/api/empresas/${empresaId}/agenda/eventos.csv?${exportacao}`)}>Baixar CSV</Botao>
               <Botao variante="secundario" onClick={() => window.location.assign(`/api/empresas/${empresaId}/agenda/eventos.xlsx?${exportacao}`)}>Baixar Excel</Botao>
             </> : null}
-            <span className="flex flex-wrap items-center gap-2"><Botao variante="secundario" disabled>Importar planilha</Botao><Etiqueta cor="aviso">EM DESENVOLVIMENTO</Etiqueta></span>
+            {pode('agenda', 'cadastrar') ? <Botao variante="secundario" onClick={() => void navegar('/agenda/importar')}>Importar planilha</Botao> : null}
           </>
         }
       />
