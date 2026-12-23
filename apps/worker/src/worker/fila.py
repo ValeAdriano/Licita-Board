@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 import psycopg
 from psycopg.rows import dict_row
 
-from worker import planilha_agenda
+from worker import planilha_agenda, sessao
 from worker.agenda import calcular_acompanhamento, garantir_feriados
 from worker.agenda_alertas import TIPO as TIPO_EVENTO
 from worker.agenda_alertas import processar as alertas_da_agenda
@@ -31,6 +31,7 @@ from worker.email import (
     mensagem_alerta,
     mensagem_operacional,
     mensagem_recuperacao,
+    mensagem_sessao,
 )
 from worker.extracao import extrair
 from worker.minuta_ia import minutar
@@ -107,6 +108,7 @@ class Handlers:
             "checklist_documental": self.checklist_documental,
             "previa_importacao_agenda": self.previa_importacao_agenda,
             "email_agenda": self.email_agenda,
+            "alerta_sessao": self.alerta_sessao,
             "analisar_item": self.analisar_item,
             "calcular_preco": self.calcular_preco,
             "gerar_proposta": self.gerar_proposta,
@@ -164,12 +166,14 @@ class Handlers:
             )
             dispositivos = cur.fetchall()
         carga = carga_generica(notificacao_id)
+        entregues = 0
         transitorios = 0
         configuracao = 0
         for d in dispositivos:
             inscricao = Inscricao(str(d["id"]), d["endpoint"], d["p256dh"], d["auth"])
             status = self._push.enviar(inscricao, carga)
             if 200 <= status < 300:
+                entregues += 1
                 conn.execute(
                     "update core.dispositivos_push set ultimo_envio_em = now(), falhas = 0 "
                     "where id = %s",
@@ -199,6 +203,8 @@ class Handlers:
             log.info(
                 "push processado", extra={"ctx": {"dispositivo": str(d["id"]), "status": status}}
             )
+        if not entregues:
+            sessao.email_reserva(conn, notificacao_id)
         if configuracao:
             log.error(
                 "push recusado pela chave VAPID", extra={"ctx": {"dispositivos": configuracao}}
@@ -378,6 +384,9 @@ class Handlers:
             job.get("empresa_id"),
         )
 
+    def alerta_sessao(self, conn: psycopg.Connection[Any], job: Job) -> None:
+        sessao.alertar(conn, job["payload"], job["empresa_id"], push=self._push is not None)
+
     def email_agenda(self, conn: psycopg.Connection[Any], job: Job) -> None:
         # Só ids no payload: destinatário, prazo e órgão são relidos do banco (e o usuário precisa ainda ter acesso).
         with conn.cursor(row_factory=dict_row) as cur:
@@ -392,6 +401,14 @@ class Handlers:
                 (job["payload"]["evento_id"], job["payload"]["usuario_id"]),
             )
             r = cur.fetchone()
+        marco = str(job["payload"]["marco"])
+        if r is not None and marco in ("sessao", "abertura"):
+            self._enviador.enviar(
+                mensagem_sessao(
+                    r["email"], r["orgao"], marco, str(r["acompanhamento_id"]), self._s.app_url
+                )
+            )
+            return
         if r is None or r["data_limite_legal"] is None:
             return
         limite = (
@@ -401,7 +418,7 @@ class Handlers:
         )
         self._enviador.enviar(
             mensagem_agenda(
-                r["email"], str(TIPO_EVENTO.get(r["tipo"], r["tipo"])), r["orgao"], str(job["payload"]["marco"]),
+                r["email"], str(TIPO_EVENTO.get(r["tipo"], r["tipo"])), r["orgao"], marco,
                 limite, str(r["acompanhamento_id"]), self._s.app_url,
             )
         )  # fmt: skip
@@ -585,6 +602,13 @@ PESADOS = frozenset(
     }
 )
 PRIORIDADE_PESADOS = frozenset({"coletar_fonte"})
+# O prazo de intenção de recurso é de minutos: aviso, push e e-mail da agenda não esperam atrás de chamada de IA ou do PNCP.
+URGENTES = frozenset({"alerta_sessao", "push_notificacao", "email_agenda"})
+GRUPOS = ("curtos", "urgentes", "pesados")
+
+
+def grupo_de(tipo: str) -> str:
+    return "urgentes" if tipo in URGENTES else "pesados" if tipo in PESADOS else "curtos"
 
 
 def consumir(  # noqa: PLR0912, PLR0915 - laço único do consumidor
@@ -592,11 +616,11 @@ def consumir(  # noqa: PLR0912, PLR0915 - laço único do consumidor
     enviador: Enviador,
     parar: threading.Event,
     push: EnviadorPush | None = None,
-    pesado: bool = False,
+    grupo: str = "curtos",
 ) -> None:
     """Laço do consumidor: LISTEN ops_jobs com polling de reserva a cada 30 s.
 
-    `pesado=False` cuida dos jobs curtos e do agendador; `pesado=True`, dos jobs longos da pesquisa.
+    `curtos` cuida dos jobs curtos e do agendador; `pesados`, dos jobs longos da pesquisa; `urgentes`, dos avisos com prazo de minutos.
     """
     global ultimo_ciclo  # noqa: PLW0603 - heartbeat lido pelo /health
     s3 = antivirus = None
@@ -609,10 +633,11 @@ def consumir(  # noqa: PLR0912, PLR0915 - laço único do consumidor
             Clamd(settings.clamav_host, settings.clamav_porta),
         )
     todos = Handlers(settings, enviador, push, s3, antivirus).tipos()
-    handlers = {t: h for t, h in todos.items() if (t in PESADOS) == pesado}
+    handlers = {t: h for t, h in todos.items() if grupo_de(t) == grupo}
     prioritarios = {t: h for t, h in handlers.items() if t in PRIORIDADE_PESADOS}
     ultimo_alerta: dt.date | None = None
     ultima_hora_agenda = ""
+    ultimo_minuto = ""
     while not parar.is_set():
         try:
             with psycopg.connect(settings.database_url.get_secret_value()) as conn:
@@ -620,10 +645,23 @@ def consumir(  # noqa: PLR0912, PLR0915 - laço único do consumidor
                 conn.commit()
                 while not parar.is_set():
                     ultimo_ciclo = time.monotonic()
-                    if not pesado:
+                    if grupo == "curtos":
                         ultimo_alerta = alertas_do_dia(
                             conn, dt.datetime.now(FUSO).date(), ultimo_alerta
                         )
+                        minuto = f"{dt.datetime.now(dt.UTC):%Y%m%d%H%M}"
+                        if minuto != ultimo_minuto:
+                            try:  # à parte: erro no agendador não pode calar o lembrete da sessão
+                                sessao.lembrar_aberturas(
+                                    conn, dt.datetime.now(dt.UTC), push is not None
+                                )
+                                ultimo_minuto = minuto
+                            except Exception as e:
+                                conn.rollback()
+                                log.error(
+                                    "lembrete de abertura com erro",
+                                    extra={"ctx": {"erro": type(e).__name__}},
+                                )
                         try:  # o agendador nunca derruba o consumo da fila
                             agora = dt.datetime.now(dt.UTC)
                             agendar(conn, agora)

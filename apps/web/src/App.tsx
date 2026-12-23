@@ -30,6 +30,7 @@ import Notificacoes from './pages/Notificacoes'
 import Plataforma from './pages/Plataforma'
 import RedefinirSenha from './pages/RedefinirSenha'
 import Recuperar from './pages/Recuperar'
+import Sessao from './pages/Sessao'
 import { Botao, FaixaAmbiente, TelaAcesso } from './ui'
 
 export const DESTINO_INICIAL: Record<Exclude<Fase, 'carregando' | 'sem_conexao'>, string> = {
@@ -72,6 +73,7 @@ export function Rotas() {
             <Route path="agenda" element={<Agenda />} />
             <Route path="agenda/importar" element={<ImportarAgenda />} />
             <Route path="agenda/acompanhamentos/:id" element={<Acompanhamento />} />
+            <Route path="agenda/acompanhamentos/:id/sessao" element={<Sessao />} />
             <Route path="agenda/participacoes/:id/analise" element={<Analise />} />
             <Route path="agenda/participacoes/:id/preco" element={<Preco />} />
             <Route path="agenda/acompanhamentos/:id/proposta" element={<Proposta />} />

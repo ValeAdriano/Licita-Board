@@ -23,10 +23,10 @@ async def ciclo(_app: FastAPI) -> AsyncIterator[None]:
     parar = threading.Event()
     if settings.fila_ativa:
         push = EnviadorWebPush(settings) if settings.vapid_private_key.get_secret_value() else None
-        for pesado in (False, True):  # jobs curtos + agendador / jobs longos da pesquisa
+        for grupo in fila.GRUPOS:
             threading.Thread(
                 target=consumir,
-                args=(settings, EnviadorSmtp(settings), parar, push, pesado),
+                args=(settings, EnviadorSmtp(settings), parar, push, grupo),
                 daemon=True,
             ).start()
     yield

@@ -104,6 +104,27 @@ _ROTULO_MARCO = {
 }
 
 
+_AVISO_SESSAO = {
+    "sessao": "o prazo para manifestar intenção de recurso está correndo na sessão",
+    "abertura": "a sessão de disputa abre em instantes",
+}
+
+
+def mensagem_sessao(
+    para: str, orgao: str, marco: str, acompanhamento: str, app_url: str
+) -> Mensagem:
+    """Reserva de quem não tem push (spec 09 §6). Sem data: a contagem certa está na tela, e a da agenda pode estar sendo recalculada."""
+    return Mensagem(
+        para=para,
+        assunto="Sessão em andamento · VV Licitações",
+        texto=(
+            f"Atenção: {_AVISO_SESSAO[marco]} ({orgao}).\n\n"
+            f"Abra o modo sessão: {app_url.rstrip('/')}/agenda/acompanhamentos/{acompanhamento}/sessao\n"
+            "O sistema não manifesta nada no portal: a manifestação é feita por você, lá.\n"
+        ),
+    )
+
+
 def mensagem_agenda(
     para: str, tipo: str, orgao: str, marco: str, limite: str, acompanhamento: str, app_url: str
 ) -> Mensagem:

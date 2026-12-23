@@ -71,12 +71,12 @@ function Envio({ empresaId, aoAbrir }: { empresaId: string; aoAbrir: (id: string
 function Andamento({ empresaId, id, aoRecomecar }: { empresaId: string; id: string; aoRecomecar: () => void }) {
   const { pode } = useAcesso()
   const base = `/empresas/${empresaId}/agenda/importacoes/${id}`
-  const { dados: imp, erro, recarregar } = useGet<Importacao>(base)
+  const { dados: imp, erro, recarregar, recarregarEmFundo } = useGet<Importacao>(base)
   const [consultas, setConsultas] = useState(0)
   const [remapear, setRemapear] = useState(false)
   const envio = useEnvio()
   const trabalhando = imp?.status === 'enviada' || imp?.status === 'calculando'
-  const reler = useEffectEvent(() => { setConsultas((n) => n + 1); recarregar() })
+  const reler = useEffectEvent(() => { setConsultas((n) => n + 1); recarregarEmFundo() })
   useEffect(() => {
     if (!trabalhando || consultas >= CONSULTAS) return
     const t = setTimeout(() => reler(), INTERVALO_MS)

@@ -17,7 +17,7 @@ export default function Preco() {
   const [{ consultas, mudou }, setRelida] = useState({ consultas: 0, mudou: false })
   const dados = det.dados
   const calculando = !!dados?.precificacao && (dados.precificacao.calculadoEm === null || dados.cenarios.some((c) => c.calculadoEm === null))
-  const reler = useEffectEvent(() => { setRelida((r) => ({ ...r, consultas: r.consultas + 1 })); det.recarregar() })
+  const reler = useEffectEvent(() => { setRelida((r) => ({ ...r, consultas: r.consultas + 1 })); det.recarregarEmFundo() })
   useEffect(() => {
     if (consultas >= 10 || !(calculando || (mudou && consultas < 2))) return // depois de uma mudança relê ao menos duas vezes
     const t = setTimeout(() => reler(), 2_000)

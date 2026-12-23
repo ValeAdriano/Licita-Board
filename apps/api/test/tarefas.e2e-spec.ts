@@ -57,6 +57,12 @@ describe('tarefas: central de trabalho, permissões e A x B', () => {
     expect(r.contagens.cadastros).toBe(1);
   });
 
+  it('disputa que abriu há pouco leva direto ao modo sessão', async () => {
+    await admin.query(`update priv.acompanhamentos set data_abertura = now() where id = $1`, [ac]);
+    const r = (await http().get(`/empresas/${empA}/tarefas`).set(bearer(a)).expect(200)).body as T;
+    expect(r.itens.find((x) => x.id.startsWith('disputa:'))?.link).toBe(`/agenda/acompanhamentos/${ac}/sessao`);
+  });
+
   it('quem só vê o jurídico recebe só as tarefas do jurídico; sem a permissão da rota é 404', async () => {
     const r = (await http().get(`/empresas/${empA}/tarefas`).set(bearer(juridico)).expect(200)).body as T;
     expect([...new Set(r.itens.map((x) => x.modulo))]).toEqual(['juridico']);

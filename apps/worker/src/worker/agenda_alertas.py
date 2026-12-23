@@ -82,7 +82,11 @@ def _avisar(
     corpo: str,
     tipo: str,
     r: Resumo,
+    *,
+    sufixo: str = "",
+    email: str | None = None,
 ) -> bool:
+    """`sufixo` completa o link; `email` manda o e-mail com esse rótulo (sem ele, só nos marcos de EMAIL_EM)."""
     cur = conn.execute(
         "insert into priv.agenda_alertas (empresa_id, evento_id, usuario_id, marco) values (%s, %s, %s, %s) "
         "on conflict (evento_id, marco, usuario_id) do nothing",
@@ -99,16 +103,17 @@ def _avisar(
             tipo,
             titulo,
             corpo[:1000],
-            f"/agenda/acompanhamentos/{ev['acompanhamento_id']}",
+            f"/agenda/acompanhamentos/{ev['acompanhamento_id']}{sufixo}",
         ),
     )
     r.alertas += 1
-    if marco in EMAIL_EM:
+    rotulo = email or (marco if marco in EMAIL_EM else None)
+    if rotulo:
         conn.execute(
             "select ops.enfileirar_pesquisa('email_agenda', %s, %s::jsonb, %s)",
             (
                 ev["empresa_id"],
-                f'{{"usuario_id": "{usuario}", "evento_id": "{ev["id"]}", "marco": "{marco}"}}',
+                f'{{"usuario_id": "{usuario}", "evento_id": "{ev["id"]}", "marco": "{rotulo}"}}',
                 f"agenda:{ev['id']}:{marco}:{usuario}",
             ),
         )

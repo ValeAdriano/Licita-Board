@@ -46,10 +46,10 @@ export class TarefasController {
              and ev.data_limite_legal <= now() + interval '7 days' and a.deleted_at is null and a.status not in ('encerrado', 'desistiu') order by ev.data_limite_legal limit 15`.execute(tx)).rows) {
           out.push({ id: `prazo:${r.id}`, modulo: 'agenda', nivel: porPrazo(r.limite), titulo: `${ROTULO[r.tipo] ?? r.tipo} · ${r.orgao}`, detalhe: new Date(r.limite).getTime() < agora ? 'Prazo VENCIDO' : 'Prazo legal', quando: iso(r.limite), link: `/agenda/acompanhamentos/${r.acomp}` });
         }
-        for (const r of (await sql<{ id: string; abertura: Date; orgao: string }>`
-          select a.id::text, a.data_abertura as abertura, g.razao_social as orgao from priv.acompanhamentos a join pub.editais ed on ed.id = a.edital_id join pub.orgaos g on g.id = ed.orgao_id
-           where a.empresa_id = ${e}::uuid and a.deleted_at is null and a.status not in ('encerrado', 'desistiu') and a.data_abertura between now() and now() + interval '3 days' order by a.data_abertura limit 8`.execute(tx)).rows) {
-          out.push({ id: `disputa:${r.id}`, modulo: 'agenda', nivel: porPrazo(r.abertura, DIA, 3 * DIA), titulo: `Disputa · ${r.orgao}`, detalhe: 'Abertura da sessão', quando: iso(r.abertura), link: `/agenda/acompanhamentos/${r.id}` });
+        for (const r of (await sql<{ id: string; abertura: Date; orgao: string; hoje: boolean }>`
+          select a.id::text, a.data_abertura as abertura, (a.data_abertura at time zone 'America/Sao_Paulo')::date = (now() at time zone 'America/Sao_Paulo')::date as hoje, g.razao_social as orgao from priv.acompanhamentos a join pub.editais ed on ed.id = a.edital_id join pub.orgaos g on g.id = ed.orgao_id
+           where a.empresa_id = ${e}::uuid and a.deleted_at is null and a.status not in ('encerrado', 'desistiu') and a.data_abertura between now() - interval '3 hours' and now() + interval '3 days' order by a.data_abertura limit 8`.execute(tx)).rows) {
+          out.push({ id: `disputa:${r.id}`, modulo: 'agenda', nivel: porPrazo(r.abertura, DIA, 3 * DIA), titulo: `Disputa · ${r.orgao}`, detalhe: 'Abertura da sessão', quando: iso(r.abertura), link: `/agenda/acompanhamentos/${r.id}${r.hoje ? '/sessao' : ''}` });
         }
         for (const r of (await sql<{ id: string; orgao: string }>`
           select a.id::text, g.razao_social as orgao from priv.acompanhamentos a join pub.editais ed on ed.id = a.edital_id join pub.orgaos g on g.id = ed.orgao_id

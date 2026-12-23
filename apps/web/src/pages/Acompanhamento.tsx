@@ -47,6 +47,7 @@ export default function Acompanhamento() {
         acoes={
           <>
             {d.propostaEnviadaEm ? <Etiqueta cor="sucesso">Proposta enviada em {dataHoraSP(d.propostaEnviadaEm)}</Etiqueta> : null}
+            {empresa?.papel !== 'CLIENTE' ? <Link to={`/agenda/acompanhamentos/${d.id}/sessao`}>Modo sessão</Link> : null}
             {pode('propostas', 'visualizar') ? <Link to={`/agenda/acompanhamentos/${d.id}/proposta`}>Propostas</Link> : null}
             <Link to={`/editais/${d.editalId}`}>Edital e arquivos</Link>
             {d.linkOrigem ? <a href={d.linkOrigem} target="_blank" rel="noreferrer noopener">Registro oficial<span className="sr-only"> (abre em nova aba)</span></a> : null}

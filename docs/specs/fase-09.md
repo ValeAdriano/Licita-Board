@@ -6,7 +6,7 @@
 - **Validação:** ⚖️ o prazo da intenção de recurso vem da regra da agenda (Lei 14.133, art. 165, §1º, "imediato"), **ainda não validada pelo jurídico**.
 - **Fontes:** Prompt Mestre Fase 09 (9.1 a 9.5); Fase 05 (participações, eventos, `priv.registrar_fato`); regra 17 do AGENTS.md.
 - **Bloco 9.5 (§5):** `Aprovada` em 2026-11-08 (Adriano Vale; recomendações de §5.10 adotadas).
-- **Bloco em rascunho:** alerta durante a sessão (§6), `Rascunho` desde 2026-11-26; aguarda as respostas de §6.11.
+- **Bloco 9.3/10.4 (§6), alerta durante a sessão:** `Aprovada` em 2026-12-23 (Adriano Vale: "terminar o desenvolvimento"; recomendações de §6.11 adotadas).
 
 > O sistema **só registra**: nunca dá lance nem protocola nada em portal (regra 17). **Arrematação não é homologação**: são resultados diferentes.
 
@@ -44,7 +44,8 @@
 - ✅ Valor é transportado como string decimal e escrita passa por função do banco: `apps/api/src/resultados/resultados.controller.ts`, `db/migrations/20261113100000_resultados.sql`.
 - 🟡 Gatilho de recurso está implementado, mas o cálculo do prazo continua marcado não validado pelo jurídico: `apps/worker/src/worker/agenda.py`.
 - ✅ **Documentos posteriores à disputa (9.5, §5):** `db/migrations/20261206100000_documentos_pos_disputa.sql` (`priv.documentos_posteriores`, 9 tipos de documento na pasta `licitacao`, `priv.registrar_documento_posterior`, `priv.registrar_habilitacao_apresentada`, `priv.remover_documento_posterior`), `db/tests/isolamento/priv_documentos_posteriores.test.sql`, `db/tests/500_documentos_pos_disputa.test.sql`, `apps/api/src/resultados/resultados.controller.ts` (linha do tempo unificada + 3 rotas de escrita), `apps/api/src/contratos/contratos.controller.ts` (leitura unificada na aba de anexos do contrato), `apps/api/test/resultados.e2e-spec.ts`, `apps/web/src/features/resultados/DocumentosPosteriores.tsx`, `apps/web/src/features/resultados/DocumentosPosteriores.test.tsx`, `apps/web/src/pages/Acompanhamento.tsx`, `apps/web/src/features/contratos/Anexos.tsx`.
-- ❌ Alerta em tempo real (**rascunho em §6**) e busca por portal/valor: pendentes para blocos futuros.
+- ✅ **Alerta durante a sessão (9.3/10.4, §6):** `db/migrations/20261223120000_sessao_disputa.sql`, `apps/worker/src/worker/sessao.py`, `apps/api/src/agenda/sessao.controller.ts`, `apps/web/src/pages/Sessao.tsx`. ⚖️ O prazo "imediato" segue não validado.
+- ❌ Busca por portal/valor no histórico: pendente.
 - ✅ Isolamento A x B por endpoint (Q-23, rodada 3): matriz nas 3 rotas `:empresa`, nos dois sentidos, com empresa da vítima e do invasor na URL; leitura e histórico sem dados alheios, escrita negada e resultado/participação/eventos/jobs intactos. `propostas.e2e-spec.ts` e `resultados.e2e-spec.ts`: 12/12 testes passaram juntos; pgTAP reexecutado no banco descartável.
 
 - 2026-11-05 · núcleo pronto: migration `20261113100000` (status ampliados, `priv.resultados_item`, `priv.registrar_resultado`), API `apps/api/src/resultados`, tela (botão "Resultado" em cada item e aba "Resultados" na Agenda). Testes: pgTAP 290 e isolamento A x B, e2e (fluxo, gatilho, histórico, A x B). Conferido na stack real: registrar "perdida" criou o evento "Intenção de recurso" na agenda (selo ⚖️ regra não validada) e o histórico mostrou o resultado.
@@ -205,9 +206,23 @@ Upload e download pelas rotas existentes da Fase 03. Contrato existente: a tela 
 6. **Um documento para vários itens:** **(a) um item (`participacao_id`) ou todos os itens (`null`)**.
 7. **Foto da habilitação:** **botão manual (`Registrar habilitação apresentada`)** neste bloco e atalho opcional ao fim do registro de envio (8.7), sem automatismo.
 
-## 6. Bloco 9.3/10.4 · Alerta durante a sessão (intenção de recurso e pontos de atenção) · **Rascunho**
+## 6. Bloco 9.3/10.4 · Alerta durante a sessão (intenção de recurso e pontos de atenção) · **Aprovada**
 
-- **Status deste bloco:** `Rascunho` em 2026-11-26 (Claude Code, Q-42). **Aguarda aprovação do Adriano** e as respostas de §6.11; nada aqui vira código antes disso.
+- **Status deste bloco:** `Aprovada` em 2026-12-23 (Adriano Vale), com as recomendações de §6.11: 1a, 2a, 3a, 4a e 5a. Implementado na mesma data (Q-59).
+- **Como ficou, onde difere do texto abaixo:**
+  - O fim do prazo é calculado uma vez, no banco (`sessao_marcos.prazo_fim`), e o painel, a agenda e o alerta leem esse valor. Não há `rules/sessao.py`.
+  - As 12 h da sessão aberta contam do último marco, não da abertura: sessão longa não se fecha sozinha enquanto alguém registra.
+  - Corrigir usa a mesma função de registrar (`p_substitui`); não existe `corrigir_marco_sessao`.
+  - Pode haver mais de um prazo ao mesmo tempo (um por item): `prazos` no lugar de `prazoIntencao`, uma contagem para cada. "Já manifestei" e "não vamos recorrer" (marco novo `intencao_dispensada`) dizem qual prazo encerram; o evento da agenda, que é um só por licitação, conclui quando não resta nenhum.
+  - Prazo de intenção novo, ou resultado desfavorável novo com a sessão aberta, reabre o evento já concluído. A base do evento nunca é anterior ao fim de um prazo que ainda corre. O prazo das razões só é lançado se ainda não houver outra base.
+  - Registrar um prazo no modo sessão substitui o ajuste manual que houvesse na intenção de recurso: vale o que o portal mostrou agora.
+  - Se o push não chega a nenhum aparelho, ou o servidor está sem push, o aviso vai por e-mail. Aviso, push e e-mail da agenda têm consumidor próprio na fila: não esperam atrás de IA nem do PNCP.
+  - Teto de 20 registros de prazo por hora em cada sessão: cada um avisa várias pessoas.
+  - O perfil CLIENTE recebe 404 no painel, mesmo com `agenda/visualizar`.
+  - A API devolve `agora` (relógio do servidor) e `fim`, no lugar de `minutosRestantes`: a contagem não depende da hora do aparelho.
+  - O piso vem por item (`pisos`), só para quem pode vê-lo, e some da tela sem conexão.
+  - O push da sessão tem limite próprio: 30 por hora, por pessoa e empresa.
+  - **Aberto (decisão do Adriano):** a tela não segura a sessão do usuário. Com 30 minutos sem tocar em nada, ela expira (T5.17), mesmo com um prazo correndo. O aviso já saiu por push ou e-mail.
 - **Fontes:** Prompt Mestre 9.3 ("alerta de intenção de recurso durante a sessão"), 10.4 ("durante a sessão: alerta imediato para manifestação da intenção de recorrer, com resumo dos motivos, pois a intenção deve ser manifestada imediatamente sob pena de preclusão"), 7.4/7.6 (mínimo autorizado), regras 15 e 17. Código conferido: `priv.registrar_fato` e o evento `intencao_recurso` (migration `20261108100000`, regra "imediato" ⚖️ não validada), `priv.registrar_resultado` (migration `20261113100000`, gatilho 9.3), `core.notificacoes` + Web Push (`apps/worker/src/worker/push.py`, `apps/web/src/push/push.ts`, ADR-018), alertas da agenda (`worker/agenda_alertas.py`), parecer de viabilidade (Fase 10.4/10.5, `priv.pareceres_recursais`).
 
 > **Princípios:** "tempo real" aqui é **o tempo do sistema reagir ao que a pessoa registra**, não leitura do portal: o sistema **não acessa a sala de disputa, não lê lance nem chat e não manifesta nada** (regra 17). Quem está na sessão registra o fato com um toque; o sistema avisa imediatamente quem precisa agir (jurídico e responsáveis) e mostra o que já se sabe. Prazos continuam vindo das regras da agenda (⚖️ "imediato" não validado pelo jurídico); a IA não decide se recorre.
@@ -337,7 +352,7 @@ Auditoria `audit.registrar()`; teste A x B em `db/tests/isolamento/priv_sessao_m
 | **T6** · alerta perdido = preclusão | push + app + e-mail de reserva; idempotente; falha registrada; "prazo perdido" pela agenda | CA-14 |
 | **T14** · pressão para automatizar a manifestação no portal | regra 17; sem integração | CA-20 |
 
-### 6.11 Perguntas abertas
+### 6.11 Perguntas (respondidas em 2026-12-23: vale a recomendação de cada uma)
 
 1. **Quem recebe o alerta?** (a) jurídico (`juridico/elaborar_peca`) + responsável do acompanhamento + quem registrou; (b) também todos os `ADMIN_EMPRESA`; (c) lista configurável por empresa. **Recomendação: (a)**, menos ruído; (c) entra se o uso pedir.
 2. **Lembrete antes da abertura:** (a) 30 min antes, fixo; (b) configurável por empresa (D-N da agenda já existe para dias; aqui seriam minutos); (c) sem lembrete. **Recomendação: (a)** agora.
