@@ -1,10 +1,11 @@
-# Spec · Fase 08 · Propostas (declarações e habilitação ficam para os próximos blocos)
+# Spec · Fase 08 · Propostas, declarações e habilitação
 
 - **Status:** Aprovada em 2026-11-05 (instrução do Adriano: "siga desenvolvendo sem interrupções, uma fase após a outra"). Decisões abaixo são recomendações minhas, registradas para revisão.
 - **Onda:** 5
 - **Autor:** Claude Code (2026-11-05) · **Aprovação:** Adriano Vale, 2026-11-05
 - **Validação:** modelos oficiais dos editais e papel timbrado da empresa (Operação VV) **pendentes**; texto padrão da proposta e das declarações ⚖️ **pendente do jurídico**.
 - **Fontes:** Prompt Mestre Fase 08 (8.1 a 8.7); Fase 02 (representantes e poderes, `core.signatario_valido`); Fase 03 (validade de documentos); Fase 05 (acompanhamento, abertura); Fase 06 (análise técnica aprovada); Fase 07 (preço aprovado e `rules/extenso.py`).
+- **Blocos 8.4 e 8.5 (§8):** `Aprovada` em 2026-12-23 (instrução do Adriano: "execute o plano todo sem interrupcoes"; decisões de §8.6 são recomendações minhas, para revisão).
 - **Bloco 8.7 (§7):** `Aprovada` em 2026-11-08 (Adriano Vale; recomendações de §7.10 adotadas).
 
 > **Princípios:** a proposta só nasce de **preço aprovado** (Fase 07); validações são código puro e **qualquer divergência bloqueia**; o documento final recebe **hash e fica bloqueado** (nova alteração = nova versão); o sistema **nunca envia ao portal** (regra 17): a pessoa autorizada baixa o arquivo e registra o comprovante.
@@ -24,7 +25,7 @@
 | --- | --- |
 | PDF (8.2) | Exige LibreOffice na imagem do worker (peso e custo de imagem): decisão do Adriano. |
 | Modelo oficial do edital e papel timbrado (8.3, 8.1) | Exige os modelos reais (Operação VV) e `docxtpl`; hoje o documento usa um modelo padrão simples. |
-| Declarações (8.4) e checklist (8.5) | Dependem de identificar as declarações por edital (texto oficial/anexos). |
+| Declarações (8.4) e checklist (8.5) | Feitos em 2026-12-23: §8. |
 | Registro do comprovante de envio ao portal (8.7) | Entra com a Fase 09. **Rascunho em §7.** |
 
 ## 2. Requisitos
@@ -66,7 +67,8 @@
 - ✅ Propostas versionadas, validação, aprovação, documento final imutável com hash e download: `apps/api/src/propostas/propostas.controller.ts`, `apps/worker/src/worker/proposta.py`, `apps/web/src/features/propostas/Propostas.tsx`.
 - ✅ Geração DOCX, PDF e valores por extenso: `apps/worker/src/worker/docx.py`, `apps/worker/src/worker/pdf.py`, `apps/worker/src/worker/rules/extenso.py`.
 - ❌ Modelo oficial do edital e papel timbrado: não localizados em `apps/worker/src/worker` nem `apps/web/src/features/propostas`.
-- ❌ Declarações (8.4) e checklist (8.5) ainda não aparecem como campos/fluxo da proposta em `apps/api/src/propostas` ou `apps/web/src/features/propostas`.
+- ✅ Checklist (8.5, Q-62, 2026-12-23, migration `20261223140000`): a validação da proposta usa o checklist de habilitação do edital (serviço único 3.5, `worker/checklist.py: conferir`); a tela da proposta mostra o checklist, só leitura. Detalhes em §8.1.
+- ✅ Declarações (8.4, Q-63, 2026-12-23, migration `20261223150000`): `priv.declaracoes`, `apps/api/src/propostas/declaracoes.controller.ts`, `worker/declaracao.py`, `features/propostas/Declaracoes.tsx`. 🟡 Falta: identificar sozinho quais declarações o edital pede, e papel timbrado (modelos reais).
 - ✅ **Q-12 (8.7, 2026-11-08):** Registro do comprovante de envio ao portal (`priv.proposta_envios`, pasta `licitacao` e tipo `comprovante_envio_proposta` em `pub.tipos_documento`, funções `priv.registrar_envio_proposta` e `priv.anular_envio_proposta`, rotas `GET/POST /empresas/:empresa/propostas/:id/envios` e `POST /empresas/:empresa/proposta-envios/:id/anular`, componente `EnvioPortal` na proposta final e selo no acompanhamento; envio segue sempre humano, regra 17).
 - 🟡 Texto-padrão da proposta depende de validação do jurídico.
 - ✅ Isolamento A x B por endpoint (Q-23, rodada 3): matriz nas 10 rotas `:empresa`, nos dois sentidos, com empresa da vítima e do invasor na URL; recursos e jobs intactos, download DOCX/PDF sem URL para invasor e aprovação com step-up próprio válido. `propostas.e2e-spec.ts` e `resultados.e2e-spec.ts`: 12/12 testes passaram juntos; pgTAP reexecutado no banco descartável. Conferir/devolver/aprovar com empresa própria e ID alheio retornam 400 idêntico ao de ID inexistente; com empresa da vítima retornam 404.
@@ -75,7 +77,7 @@
 - 2026-11-05 · spec aprovada; implementação em blocos (regras puras → banco → worker → API → tela).
 - **Núcleo pronto (2026-11-05):** `rules/extenso.py` (valor por extenso, 100%), `rules/proposta.py` (validação 8.6, 100%), `worker/docx.py` (.docx só com a biblioteca padrão, 100%), migration `20261112100000` (`priv.propostas`: versões, fluxo, final imutável por gatilho, SHA-256), job `gerar_proposta` (`worker/proposta.py`), API `apps/api/src/propostas` (criar, dados, validar, conferir, devolver, aprovar, nova versão, download com URL de 60 s) e tela `/agenda/acompanhamentos/:id/proposta` (botão "Propostas" no acompanhamento). Testes: pytest (extenso, validação, docx, 5 do job com banco), pgTAP 280 e isolamento A x B, e2e (fluxo, imutabilidade, A x B). **Conferido ponta a ponta com a stack real:** divergências reais apareceram (representante, sessão não confirmada, quantidade, produto), foram resolvidas, o worker gerou o .docx no armazenamento, o SHA-256 gravado conferiu com o arquivo baixado e o texto tinha o extenso correto.
 - **PDF pronto (2026-11-05, decisão do Adriano):** LibreOffice (`libreoffice-writer`) na imagem do worker; `worker/pdf.py` converte o .docx final em PDF (processo filho sem shell, perfil temporário, limite de 120 s); o PDF tem SHA-256 próprio (`arquivo_pdf_*`, migration `20261114100000`). A final continua imutável: o único UPDATE permitido depois dela é gravar o PDF uma vez. Se a conversão falhar a final vale sem PDF e dá para pedir depois (`POST …/propostas/:id/pdf`). Download `{formato: 'docx'|'pdf'}`. Conferido na stack real: PDF de 1 página gerado, hash do arquivo baixado igual ao gravado. **Custo:** a imagem do worker cresceu (~500 MB).
-- **Falta na Fase 08:** modelo oficial do edital e papel timbrado (precisam dos modelos reais), declarações (8.4) e checklist (8.5) na proposta, registro do comprovante de envio ao portal (com a Fase 09). ⚖️ texto-padrão da proposta pendente do jurídico.
+- **Falta na Fase 08:** modelo oficial do edital e papel timbrado (precisam dos modelos reais) e a identificação automática das declarações exigidas (§8.5). ⚖️ texto-padrão da proposta pendente do jurídico.
 
 ## 7. Bloco 8.7 · Registro do comprovante de envio da proposta ao portal · **Aprovada**
 
@@ -221,3 +223,47 @@ O upload do comprovante usa as rotas existentes da Fase 03 (criar documento em q
 6. **Step-up ao registrar/anular:** **não** (aprovar a proposta final já exige step-up).
 7. **Comprovante de protocolo das peças (Fase 10):** **item separado futuro** depois deste bloco, sem alterar a Fase 10 agora.
 8. **Comparar o arquivo enviado com o nosso hash:** **não** (assinatura digital no portal muda o hash; guardam-se o hash da nossa versão final e o hash do comprovante).
+
+## 8. Blocos 8.4 e 8.5 · Declarações e checklist de habilitação · **Aprovada**
+
+> **Princípio:** o sistema **não traz texto jurídico próprio**. A pessoa cola o texto oficial do anexo do edital; o sistema só preenche os dados, confere o que falta e gera o documento.
+
+### 8.1 Checklist na proposta (8.5)
+
+- A validação da proposta (8.6) usa o checklist do edital, calculado pelo mesmo serviço da Fase 03 (3.5): exigência **ausente, vencida ou que vence antes da sessão bloqueia**; exigência que depende de conferência humana **avisa**; edital **sem exigências cadastradas avisa** (o sistema não supõe que está tudo certo). O bloqueio anterior por documento vencido continua.
+- Mudou o checklist (inclusive ao remover uma exigência) ou um documento: as propostas em rascunho ou conferência são revalidadas.
+- ⚖️ Certidão fiscal ou trabalhista vencida bloqueia também para ME/EPP. É o lado seguro; a LC 123/2006, art. 43, admite regularização posterior, e só o jurídico pode dizer se o sistema deve apenas avisar.
+- A tela da proposta mostra o checklist, só leitura, para quem tem `documentos/visualizar`; as exigências mudam no acompanhamento.
+
+### 8.2 Declarações (8.4)
+
+- `priv.declaracoes`: **uma linha por declaração** do edital, com título, texto oficial colado, origem no edital (anexo e página), quem assina e local.
+- Campos que o sistema preenche: `{{empresa}} {{cnpj}} {{representante}} {{cargo}} {{orgao}} {{edital}} {{processo}} {{modalidade}} {{objeto}} {{local}} {{data}}`. Sem `{{data}}` no texto, "local, data." entra no fim; sem uma linha só de sublinhado para assinar, o bloco de assinatura também. Chave vinda do edital ou do cadastro não vira campo. Quem preenche é o banco (`priv.montar_declaracao`), o mesmo na prévia e na aprovação.
+- **Impede aprovar:** campo desconhecido ou chave solta no texto, dado faltando, sem assinante, ou assinante sem o poder `assinar_declaracoes` válido na data da sessão (`core.signatario_valido`).
+- **Fluxo:** `rascunho → aprovada → final`. Aprovar exige `propostas/aprovar` e reautenticação (escopo `proposta_final`) e **congela o texto inteiro, com data e assinatura**. A aprovação leva a versão do texto que a pessoa leu: se ele mudou nesse meio tempo (edição ou retificação do edital), não aprova; o worker gera .docx e PDF com SHA-256. A final é imutável; para mudar, "Criar outra a partir desta". Enquanto o documento não sai, dá para devolver a rascunho.
+- O texto não vai para a auditoria (a pessoa pode colar dado pessoal); nunca é enviada ao portal (regra 17).
+
+### 8.3 Permissões e rotas
+
+Ler e baixar `propostas/visualizar`; criar, editar, duplicar e excluir rascunho `propostas/cadastrar`; devolver `propostas/editar`; aprovar `propostas/aprovar`. Rotas: `GET/POST /empresas/:empresa/acompanhamentos/:id/declaracoes`, `PUT/DELETE /empresas/:empresa/declaracoes/:id`, `POST .../:id/{duplicar,aprovar,devolver,download}`. Limite de 100 declarações por edital.
+
+### 8.4 Critérios de aceite
+
+| # | Critério | Prova |
+| --- | --- | --- |
+| CA-13 | Exigência do edital sem documento válido bloqueia a proposta | `test_proposta.py`, `test_proposta_rules.py` |
+| CA-14 | Declaração com pendência não é aprovada; os dados saem do cadastro | pgTAP 600, e2e `declaracoes` |
+| CA-15 | Aprovada, o texto não muda com o cadastro; final imutável, com hash | pgTAP 600, `test_proposta.py` |
+| CA-16 | A x B em tabela e rotas | pgTAP de isolamento, e2e `declaracoes` |
+
+### 8.5 Fica de fora
+
+- **Identificar sozinho quais declarações o edital pede:** exige leitura do edital por IA com gabarito; hoje a pessoa cria uma por anexo.
+- **CPF do representante** no texto: é dado cifrado e revelado só com reautenticação; se o anexo pedir, a pessoa preenche no Word baixado. **Papel timbrado:** depende do modelo real.
+
+### 8.6 Decisões adotadas (2026-12-23, recomendações minhas)
+
+1. Sem texto-padrão de declaração no sistema (⚖️ evita texto jurídico inventado).
+2. Aprovar declaração usa a mesma reautenticação da proposta final.
+3. Checklist vazio avisa, não bloqueia (editais antigos não travam).
+4. A data é a do dia da aprovação.

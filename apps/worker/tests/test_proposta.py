@@ -14,6 +14,8 @@ import psycopg
 import pytest
 
 from tests.test_coleta import _admin
+from worker.checklist import calcular
+from worker.declaracao import gerar_declaracao
 from worker.pdf import PdfIndisponivel
 from worker.proposta import gerar_proposta
 
@@ -118,6 +120,7 @@ def cena() -> Any:
         "s3": S3Falso(),
     }
     conn.close()
+    _admin("delete from priv.declaracoes")
     _admin("alter table priv.propostas disable trigger propostas_final_imutavel")
     _admin("delete from priv.propostas")
     _admin("delete from priv.precificacoes")
@@ -164,7 +167,7 @@ def test_aprovada_gera_docx_com_hash_e_bloqueia(cena: Any) -> None:
     assert (
         status == "final"
         and chave
-        == f"propostas/{cena['emp']}/{_admin('select acompanhamento_id from priv.propostas where id = %s', cena['prop'])[0][0]}/proposta-v1.docx"
+        == f"propostas/{cena['emp']}/{_admin('select acompanhamento_id from priv.propostas where id = %s', cena['prop'])[0][0]}/proposta-v1-{sha[:16]}.docx"
     )
     dados = cena["s3"].objetos[chave]
     assert hashlib.sha256(dados).hexdigest() == sha
@@ -180,6 +183,24 @@ def test_aprovada_gera_docx_com_hash_e_bloqueia(cena: Any) -> None:
         _admin("update priv.propostas set total = 1 where id = %s", cena["prop"])
     assert _roda(cena) == "final"  # idempotente: não regrava
     assert len(cena["s3"].objetos) == 1
+
+
+def test_devolvida_durante_a_conversao_nao_vira_final(cena: Any) -> None:
+    _admin(
+        "update priv.propostas set status = 'aprovada', aprovado_por = (select id from core.usuarios limit 1), aprovado_em = now() where id = %s",
+        cena["prop"],
+    )
+
+    def devolver(_: bytes) -> bytes:
+        _admin(
+            "update priv.propostas set status = 'rascunho', aprovado_por = null, aprovado_em = null where id = %s",
+            cena["prop"],
+        )
+        return b"%PDF-1.7 teste"
+
+    with patch("worker.proposta.docx_para_pdf", side_effect=devolver):
+        assert _roda(cena) == "rascunho"
+    assert _prop(cena)[0] == "rascunho" and _prop(cena)[4] is None
 
 
 def test_preco_que_mudou_depois_da_aprovacao_devolve_a_rascunho(cena: Any) -> None:
@@ -224,6 +245,23 @@ def test_representante_sem_poder_e_documento_vencido_bloqueiam(cena: Any) -> Non
     _admin("delete from priv.documentos where id = %s", doc)
 
 
+def test_exigencia_do_edital_sem_documento_bloqueia_e_o_checklist_revalida(cena: Any) -> None:
+    ac = _admin("select acompanhamento_id from priv.propostas where id = %s", cena["prop"])[0][0]
+    tipo, nome = _admin("select id, nome from pub.tipos_documento where slug = 'cndt'")[0]
+    _admin(
+        "insert into priv.checklist_exigencias (empresa_id, acompanhamento_id, tipo_id) values (%s, %s, %s)",
+        cena["emp"], ac, tipo,
+    )  # fmt: skip
+    _roda(cena)
+    _, bloqueada, validacao, *_resto = _prop(cena)
+    achado = [v["mensagem"] for v in validacao if v["codigo"] == "habilitacao"]
+    assert bloqueada is True and len(achado) == 1 and nome in achado[0]
+    calcular(cena["conn"], str(ac), ABERTURA, cena["emp"])
+    jobs = _admin("select payload->>'proposta_id' from ops.jobs where tipo = 'gerar_proposta'")
+    assert (cena["prop"],) in jobs
+    _admin("delete from ops.jobs where tipo in ('gerar_proposta', 'checklist_documental')")
+
+
 def test_proposta_de_outra_empresa_e_ignorada(cena: Any) -> None:
     assert gerar_proposta(cena["conn"], cena["prop"], cena["s3"], HOJE, str(uuid.uuid4())) is None
     assert _prop(cena)[3] is None
@@ -250,8 +288,73 @@ def test_final_gera_o_pdf_e_pedir_depois_converte_so_se_faltar(cena: Any) -> Non
         "select arquivo_pdf_chave, arquivo_pdf_sha256 from priv.propostas where id = %s",
         cena["prop"],
     )[0]
-    assert chave.endswith("proposta-v1.pdf") and cena["s3"].objetos[chave] == b"%PDF-1.7 teste"
+    assert chave.endswith(".pdf") and cena["s3"].objetos[chave] == b"%PDF-1.7 teste"
     assert sha == hashlib.sha256(b"%PDF-1.7 teste").hexdigest()
     with patch("worker.proposta.docx_para_pdf") as conv:
         _roda(cena)
         conv.assert_not_called()  # já tem PDF: nada a fazer
+
+
+def _declaracao(c: dict[str, Any]) -> str:
+    return str(
+        _admin(
+            "insert into priv.declaracoes (empresa_id, acompanhamento_id, titulo, texto, representante_id, status, texto_final, aprovado_por, aprovado_em) "
+            "select empresa_id, acompanhamento_id, 'Declaração do anexo IV', 'A {{empresa}} declara <isto>.', representante_id, 'aprovada', "
+            "E'A Proposta Teste Ltda declara <isto> & aquilo.\n\nCuritiba, 10 de novembro de 2026.\\n\\nMaria Representante', (select id from core.usuarios limit 1), now() from priv.propostas where id = %s returning id",
+            c["prop"],
+        )[0][0]
+    )
+
+
+def _lida(ident: str) -> Any:
+    return _admin(
+        "select status, arquivo_chave, arquivo_sha256, arquivo_pdf_chave from priv.declaracoes where id = %s",
+        ident,
+    )[0]
+
+
+def test_declaracao_aprovada_vira_documento_com_hash(cena: Any) -> None:
+    d = _declaracao(cena)
+    with patch("worker.proposta.docx_para_pdf", return_value=b"%PDF-1.7 teste"):
+        assert gerar_declaracao(cena["conn"], d, cena["s3"], cena["emp"]) == "final"
+    status, chave, sha, pdf = _lida(d)
+    assert status == "final" and pdf == chave.replace(".docx", ".pdf") and pdf in cena["s3"].objetos
+    arquivo = cena["s3"].objetos[chave]
+    assert hashlib.sha256(arquivo).hexdigest() == sha
+    xml = zipfile.ZipFile(io.BytesIO(arquivo)).read("word/document.xml").decode()
+    assert "declara &lt;isto&gt; &amp; aquilo." in xml and "Maria Representante" in xml
+    # de novo não refaz: a final é imutável
+    assert gerar_declaracao(cena["conn"], d, cena["s3"], cena["emp"]) == "ignorada"
+
+
+def test_declaracao_sem_pdf_continua_valendo(cena: Any) -> None:
+    d = _declaracao(cena)
+    with patch("worker.proposta.docx_para_pdf", side_effect=PdfIndisponivel("sem LibreOffice")):
+        assert gerar_declaracao(cena["conn"], d, cena["s3"], cena["emp"]) == "final"
+    assert _lida(d)[3] is None
+
+
+def test_declaracao_de_outra_empresa_ou_rascunho_nao_gera(cena: Any) -> None:
+    d = _declaracao(cena)
+    assert gerar_declaracao(cena["conn"], d, cena["s3"], str(uuid.uuid4())) == "ignorada"
+    _admin(
+        "update priv.declaracoes set status = 'rascunho', texto_final = null, aprovado_por = null, aprovado_em = null where id = %s",
+        d,
+    )
+    assert gerar_declaracao(cena["conn"], d, cena["s3"], cena["emp"]) == "ignorada"
+    assert cena["s3"].objetos == {}
+
+
+def test_declaracao_devolvida_durante_a_conversao_nao_vira_final(cena: Any) -> None:
+    d = _declaracao(cena)
+
+    def devolver(_: bytes) -> bytes:
+        _admin(
+            "update priv.declaracoes set status = 'rascunho', texto_final = null, aprovado_por = null, aprovado_em = null where id = %s",
+            d,
+        )
+        return b"%PDF-1.7 teste"
+
+    with patch("worker.proposta.docx_para_pdf", side_effect=devolver):
+        assert gerar_declaracao(cena["conn"], d, cena["s3"], cena["emp"]) == "ignorada"
+    assert _lida(d)[:2] == ("rascunho", None)

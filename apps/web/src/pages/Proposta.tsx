@@ -1,8 +1,10 @@
 import { Link, useParams } from 'react-router'
 import { useAcesso } from '../features/acesso/contexto'
 import { useGet } from '../features/acesso/useGet'
+import { Checklist } from '../features/documentos/Checklist'
+import { Declaracoes } from '../features/propostas/Declaracoes'
 import { Propostas, type DadosPropostas } from '../features/propostas/Propostas'
-import { Botao, CabecalhoPagina, Pagina } from '../ui'
+import { Botao, CabecalhoPagina, Legenda, Pagina } from '../ui'
 
 // Propostas do acompanhamento (Fase 08): rascunho, conferência, aprovação e documento final com hash.
 export default function Proposta() {
@@ -19,6 +21,13 @@ export default function Proposta() {
       <CabecalhoPagina titulo="Propostas" subtitulo={empresa?.empresa} />
       <Propostas empresaId={empresaId} acompanhamentoId={id} d={det.dados} podeCadastrar={pode('propostas', 'cadastrar')} podeEditar={pode('propostas', 'editar')} podeAprovar={pode('propostas', 'aprovar')} aoMudar={det.recarregar} />
       <div><Botao variante="texto" onClick={det.recarregar}>Atualizar</Botao></div>
+      <Declaracoes key={`declaracoes/${empresaId}/${id}`} empresaId={empresaId} acompanhamentoId={id} representantes={det.dados.representantes} podeCadastrar={pode('propostas', 'cadastrar')} podeEditar={pode('propostas', 'editar')} podeAprovar={pode('propostas', 'aprovar')} />
+      {pode('documentos', 'visualizar') ? (
+        <>
+          <Checklist key={`${empresaId}/${id}`} empresaId={empresaId} acompanhamentoId={id} podeEditar={false} />
+          <Legenda>Documento ausente ou vencido bloqueia a proposta. Para mudar as exigências, abra o <Link className="font-semibold text-brand-secondary underline" to={`/agenda/acompanhamentos/${id}`}>acompanhamento</Link>.</Legenda>
+        </>
+      ) : null}
     </Pagina>
   )
 }

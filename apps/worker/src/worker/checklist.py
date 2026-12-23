@@ -19,6 +19,7 @@ from worker.rules.alertas import FUSO
 from worker.rules.checklist_documental import (
     DocumentoEmpresa,
     Exigencia,
+    ItemChecklist,
     Situacao,
     checklist_documental,
 )
@@ -32,6 +33,48 @@ def _melhor_id(docs: list[tuple[str, DocumentoEmpresa]], tipo: str) -> str | Non
     if not do_tipo:
         return None
     return max(do_tipo, key=lambda d: (d[1].sem_vencimento, d[1].validade or date.min))[0]
+
+
+def conferir(
+    conn: psycopg.Connection[Any],
+    empresa: Any,
+    acompanhamento: Any,
+    hoje: date,
+    sessao: date | None,
+) -> tuple[list[dict[str, Any]], list[ItemChecklist], list[tuple[str, DocumentoEmpresa]], bool]:
+    """Serviço único (3.5): exigências do edital, a situação de cada uma (mesma ordem), os documentos e se é ME/EPP."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "select e.id, t.slug, t.nome, e.aplicavel, e.conferencia_manual, e.regularidade_fiscal "
+            "from priv.checklist_exigencias e join pub.tipos_documento t on t.id = e.tipo_id "
+            "where e.acompanhamento_id = %s and e.empresa_id = %s and e.deleted_at is null order by e.id",
+            (acompanhamento, empresa),
+        )
+        exigencias = cur.fetchall()
+        cur.execute(
+            "select documento_id, tipo, validade, sem_vencimento from priv.checklist_documentos(%s)",
+            (empresa,),
+        )
+        docs = [
+            (
+                str(r["documento_id"]),
+                DocumentoEmpresa(r["tipo"], r["validade"], r["sem_vencimento"]),
+            )
+            for r in cur.fetchall()
+        ]
+        cur.execute("select priv.checklist_me_epp(%s, %s) as me_epp", (empresa, hoje))
+        me_epp = bool((cur.fetchone() or {}).get("me_epp"))
+    itens = checklist_documental(
+        [
+            Exigencia(e["slug"], e["aplicavel"], e["conferencia_manual"], e["regularidade_fiscal"])
+            for e in exigencias
+        ],
+        [d for _, d in docs],
+        hoje,
+        sessao,
+        me_epp,
+    )
+    return exigencias, itens, docs, me_epp
 
 
 def calcular(
@@ -49,39 +92,10 @@ def calcular(
             return (
                 None  # nunca confie no payload: o acompanhamento tem de ser da empresa do job (T2)
             )
-        empresa = a["empresa_id"]
-        cur.execute(
-            "select e.id, t.slug, e.aplicavel, e.conferencia_manual, e.regularidade_fiscal "
-            "from priv.checklist_exigencias e join pub.tipos_documento t on t.id = e.tipo_id "
-            "where e.acompanhamento_id = %s and e.empresa_id = %s and e.deleted_at is null order by e.id",
-            (a["id"], empresa),
-        )
-        exigencias = cur.fetchall()
-        cur.execute(
-            "select documento_id, tipo, validade, sem_vencimento from priv.checklist_documentos(%s)",
-            (empresa,),
-        )
-        docs = [
-            (
-                str(r["documento_id"]),
-                DocumentoEmpresa(r["tipo"], r["validade"], r["sem_vencimento"]),
-            )
-            for r in cur.fetchall()
-        ]
-        hoje = agora.astimezone(FUSO).date()
-        cur.execute("select priv.checklist_me_epp(%s, %s) as me_epp", (empresa, hoje))
-        me_epp = bool((cur.fetchone() or {}).get("me_epp"))
+    empresa = a["empresa_id"]
+    hoje = agora.astimezone(FUSO).date()
     sessao = a["data_abertura"].astimezone(FUSO).date() if a["data_abertura"] else None
-    itens = checklist_documental(
-        [
-            Exigencia(e["slug"], e["aplicavel"], e["conferencia_manual"], e["regularidade_fiscal"])
-            for e in exigencias
-        ],
-        [d for _, d in docs],
-        hoje,
-        sessao,
-        me_epp,
-    )
+    exigencias, itens, docs, me_epp = conferir(conn, empresa, a["id"], hoje, sessao)
     carga = [
         {
             "exigencia_id": str(e["id"]),
@@ -99,6 +113,12 @@ def calcular(
         "select priv.registrar_checklist(%s, %s, %s::jsonb, %s, %s, %s, %s)",
         (empresa, a["id"], json.dumps(carga), hoje, sessao, a["abertura_confirmada"], me_epp),
     ).fetchone()
+    # A proposta em aberto confere a habilitação pelo checklist: mudou aqui, revalida lá.
+    conn.execute(
+        "select ops.enfileirar_pesquisa('gerar_proposta', empresa_id, jsonb_build_object('proposta_id', id), 'proposta:' || id || ':checklist:' || %s) "
+        "from priv.propostas where acompanhamento_id = %s and empresa_id = %s and status in ('rascunho', 'conferencia') and deleted_at is null",
+        (f"{agora:%Y%m%d%H%M%S%f}", a["id"], empresa),
+    )
     conn.commit()
     n = int(row[0]) if row else 0
     log.info(

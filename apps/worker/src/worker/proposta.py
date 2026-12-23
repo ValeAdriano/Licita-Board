@@ -18,6 +18,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from worker.agenda_documentos import _documentos
+from worker.checklist import conferir
 from worker.docx import montar, paragrafo, tabela
 from worker.pdf import PdfIndisponivel, docx_para_pdf
 from worker.rules.alertas import FUSO
@@ -160,7 +161,7 @@ def gerar_proposta(
     """Devolve o status final ('rascunho', 'conferencia', 'aprovada', 'final') ou None se não existe/não é da empresa do job."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "select p.*, e.razao_social, e.cnpj::text as cnpj, a.data_abertura, a.abertura_confirmada, a.id as acomp, ed.numero_edital, g.razao_social as orgao, "
+            "select p.*, e.razao_social, e.cnpj::text as cnpj, a.data_abertura, a.abertura_confirmada and not a.abertura_reconfirmar as abertura_confirmada, a.id as acomp, ed.numero_edital, g.razao_social as orgao, "
             "r.nome as rep_nome, r.cargo as rep_cargo from priv.propostas p join core.empresas e on e.id = p.empresa_id "
             "join priv.acompanhamentos a on a.id = p.acompanhamento_id join pub.editais ed on ed.id = a.edital_id join pub.orgaos g on g.id = ed.orgao_id "
             "left join core.representantes r on r.id = p.representante_id where p.id = %s and p.deleted_at is null",
@@ -189,11 +190,13 @@ def gerar_proposta(
         if dia_sessao
         else ()
     )
+    exigencias, situacoes, *_ = conferir(conn, p["empresa_id"], p["acomp"], hoje, dia_sessao)
     total = Decimal(p["total"])
     divergencias = validar(
         Dados(
             cnpj_valido=cnpj_ok, razao_social=p["razao_social"], numero_edital=p["numero_edital"], representante_valido=rep_ok, data_sessao=dia_sessao,
-            sessao_confirmada=bool(p["abertura_confirmada"]), itens=itens, total_proposta=total, documentos_vencidos=vencidos, validade_dias=p["validade_dias"],
+            sessao_confirmada=bool(p["abertura_confirmada"]), itens=itens, total_proposta=total, documentos_vencidos=vencidos,
+            exigencias=tuple((e["nome"], s.situacao) for e, s in zip(exigencias, situacoes, strict=True)), validade_dias=p["validade_dias"],
             prazo_entrega_dias=p["prazo_entrega_dias"], garantia_meses=p["garantia_meses"],
         )
     )  # fmt: skip
@@ -219,26 +222,31 @@ def gerar_proposta(
         if s3 is None:
             raise RuntimeError("armazenamento não configurado")
         arquivo = _documento(p, p, snapshot, extenso, hoje)
-        chave = f"propostas/{p['empresa_id']}/{p['acomp']}/proposta-v{p['versao']}.docx"
+        sha = hashlib.sha256(arquivo).hexdigest()
+        # O hash na chave impede que um job atrasado, de uma aprovação já desfeita, troque o arquivo da que valeu depois.
+        chave = f"propostas/{p['empresa_id']}/{p['acomp']}/proposta-v{p['versao']}-{sha[:16]}.docx"
         s3.gravar(chave, arquivo)
         pdf = _converter(arquivo)
         chave_pdf = chave[: -len(".docx")] + ".pdf"
         if pdf is not None:
             s3.gravar(chave_pdf, pdf)
-        conn.execute(
+        gravada = conn.execute(
             "update priv.propostas set status = 'final', arquivo_chave = %s, arquivo_sha256 = %s, gerado_em = now(), validacao = %s::jsonb, validada_em = now(), "
-            "bloqueada = false, total_extenso = %s, arquivo_pdf_chave = %s, arquivo_pdf_sha256 = %s where id = %s",
+            "bloqueada = false, total_extenso = %s, arquivo_pdf_chave = %s, arquivo_pdf_sha256 = %s where id = %s and status = 'aprovada' and aprovado_em = %s",
             (
                 chave,
-                hashlib.sha256(arquivo).hexdigest(),
+                sha,
                 valid_json,
                 extenso,
                 chave_pdf if pdf else None,
                 hashlib.sha256(pdf).hexdigest() if pdf else None,
                 p["id"],
+                p["aprovado_em"],
             ),
-        )
+        ).rowcount
         conn.commit()
+        if not gravada:
+            return "rascunho"  # devolvida enquanto o documento era montado: não vira final sem aprovação
         log.info(
             "proposta final gerada",
             extra={"ctx": {"proposta": str(p["id"]), "versao": p["versao"]}},

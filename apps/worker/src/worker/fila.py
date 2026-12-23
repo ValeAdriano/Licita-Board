@@ -24,6 +24,7 @@ from worker.atos_pncp import monitorar_edital as monitorar_atos_edital
 from worker.chave_ia import cliente_da_empresa, testar_chave
 from worker.checklist import calcular as calcular_checklist
 from worker.checklist import enfileirar as enfileirar_checklists
+from worker.declaracao import gerar_declaracao
 from worker.documentos import Antivirus, Armazenamento, processar_versao
 from worker.email import (
     Enviador,
@@ -112,6 +113,7 @@ class Handlers:
             "analisar_item": self.analisar_item,
             "calcular_preco": self.calcular_preco,
             "gerar_proposta": self.gerar_proposta,
+            "gerar_declaracao": self.gerar_declaracao,
             "extrair_requisitos": self.extrair_requisitos,
             "testar_chave_ia": self.testar_chave_ia,
             "processar_peca": self.processar_peca,
@@ -360,6 +362,14 @@ class Handlers:
             str(job["payload"]["proposta_id"]),
             cast("Gravador | None", self._s3),
             hoje_local(agora),
+            job.get("empresa_id"),
+        )
+
+    def gerar_declaracao(self, conn: psycopg.Connection[Any], job: Job) -> None:
+        gerar_declaracao(
+            conn,
+            str(job["payload"]["declaracao_id"]),
+            cast("Gravador | None", self._s3),
             job.get("empresa_id"),
         )
 

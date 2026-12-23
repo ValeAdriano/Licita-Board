@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
+from worker.rules.checklist_documental import Situacao
+
 CENTAVOS = Decimal("0.01")
+_FALTA = {
+    Situacao.AUSENTE: "não está entre os documentos da empresa",
+    Situacao.VENCIDO: "está vencido",
+    Situacao.VENCE_ANTES_DA_SESSAO: "vence antes da sessão",
+}
 
 
 @dataclass(frozen=True)
@@ -37,6 +44,9 @@ class Dados:
     itens: tuple[ItemProposta, ...]
     total_proposta: Decimal
     documentos_vencidos: tuple[str, ...]  # descrições dos documentos que vencem antes da sessão
+    exigencias: tuple[
+        tuple[str, Situacao], ...
+    ]  # checklist do edital (8.5): nome do documento e situação
     validade_dias: int | None
     prazo_entrega_dias: int | None
     garantia_meses: int | None
@@ -75,7 +85,7 @@ def validar(d: Dados) -> list[Divergencia]:
         out.append(
             Divergencia(
                 "sessao_provisoria",
-                "A data da sessão ainda é provisória (sugerida pelo PNCP).",
+                "A data da sessão não está confirmada (sugerida pelo PNCP ou mudou na retificação).",
                 False,
             )
         )
@@ -119,6 +129,25 @@ def validar(d: Dados) -> list[Divergencia]:
         bloqueio("total", "O total da proposta não é a soma dos totais dos itens.")
     for doc in d.documentos_vencidos:
         bloqueio("documento_vencido", f"Documento de habilitação vence antes da sessão: {doc}.")
+    if not d.exigencias:
+        out.append(
+            Divergencia(
+                "checklist_vazio",
+                "Nenhum documento de habilitação foi cadastrado no checklist deste edital: confira o que ele exige.",
+                False,
+            )
+        )
+    for nome, situacao in d.exigencias:
+        if situacao in _FALTA:
+            bloqueio("habilitacao", f"Habilitação exigida pelo edital: {nome} {_FALTA[situacao]}.")
+        elif situacao is Situacao.DEPENDE_CONFERENCIA:
+            out.append(
+                Divergencia(
+                    "habilitacao_conferir",
+                    f"Habilitação exigida pelo edital: confira {nome} antes de enviar.",
+                    False,
+                )
+            )
     for campo, valor, rotulo in (
         ("validade", d.validade_dias, "a validade da proposta"),
         ("prazo_entrega", d.prazo_entrega_dias, "o prazo de entrega"),

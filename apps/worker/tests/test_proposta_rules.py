@@ -5,6 +5,7 @@ from decimal import Decimal as D
 from xml.etree import ElementTree as ET
 
 from worker.docx import montar, paragrafo, tabela
+from worker.rules.checklist_documental import Situacao
 from worker.rules.proposta import Dados, ItemProposta, bloqueada, validar
 
 
@@ -20,7 +21,7 @@ def item(**kw: object) -> ItemProposta:
 def dados(**kw: object) -> Dados:
     base: dict[str, object] = {
         "cnpj_valido": True, "razao_social": "Empresa Ltda", "numero_edital": "12/2026", "representante_valido": True, "data_sessao": date(2026, 12, 16),
-        "sessao_confirmada": True, "itens": (item(),), "total_proposta": D("1250.00"), "documentos_vencidos": (), "validade_dias": 60,
+        "sessao_confirmada": True, "itens": (item(),), "total_proposta": D("1250.00"), "documentos_vencidos": (), "exigencias": (("CND Federal", Situacao.VALIDO),), "validade_dias": 60,
         "prazo_entrega_dias": 30, "garantia_meses": 12,
     }  # fmt: skip
     base.update(kw)
@@ -60,6 +61,16 @@ def test_cada_divergencia_da_8_6_bloqueia() -> None:
     ):
         assert codigo in codigos(dados(**{campo: None}))
         assert codigo in codigos(dados(**{campo: 0}))
+
+
+def test_checklist_do_edital_falta_bloqueia_duvida_avisa_e_nao_aplicavel_cala() -> None:
+    for s in (Situacao.AUSENTE, Situacao.VENCIDO, Situacao.VENCE_ANTES_DA_SESSAO):
+        assert codigos(dados(exigencias=(("Balanço", s),))) == {"habilitacao"}
+    r = validar(dados(exigencias=(("Balanço", Situacao.DEPENDE_CONFERENCIA),)))
+    assert [(x.codigo, x.bloqueia) for x in r] == [("habilitacao_conferir", False)]
+    assert validar(dados(exigencias=(("Balanço", Situacao.NAO_APLICAVEL),))) == []
+    r = validar(dados(exigencias=()))
+    assert [(x.codigo, x.bloqueia) for x in r] == [("checklist_vazio", False)]
 
 
 def test_avisos_nao_bloqueiam() -> None:
