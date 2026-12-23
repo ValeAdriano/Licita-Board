@@ -1,5 +1,6 @@
 """Reavaliação ao retificar o edital (VV_ADMIN_URL_TEST): aviso uma vez, abertura a reconfirmar, aviso de proposta."""
 
+import json
 import os
 import uuid
 from typing import Any
@@ -62,11 +63,19 @@ def cena() -> Any:
     conn.commit()
     yield conn, emp, str(ac), str(ed), str(gestor)
     conn.close()
+    _admin("alter table priv.propostas disable trigger user")
+    _admin("delete from priv.propostas")
+    _admin("alter table priv.propostas enable trigger user")
+    _admin("delete from priv.analises_item")
+    _admin("delete from priv.participacoes")
     _admin("delete from priv.acompanhamentos")
+    _admin("delete from priv.produtos where empresa_id = %s", emp)
     _admin("alter table core.notificacoes disable trigger user")
     _admin("delete from core.notificacoes where empresa_id = %s", emp)
     _admin("alter table core.notificacoes enable trigger user")
-    _admin("delete from ops.jobs where tipo = 'calcular_prazos'")
+    _admin(
+        "delete from ops.jobs where tipo in ('calcular_prazos', 'analisar_item', 'gerar_proposta')"
+    )
     _admin("alter table core.empresas disable trigger user")
     _admin("delete from core.permissoes where empresa_id = %s", emp)
     _admin("delete from core.vinculos where empresa_id = %s", emp)
@@ -75,13 +84,14 @@ def cena() -> Any:
     _admin("delete from core.usuarios where id = %s", gestor)
 
 
-def _versao(ed: str, n: int, campos: list[str]) -> None:
+def _versao(ed: str, n: int, campos: list[str], conteudo: str = "{}") -> None:
     _admin("alter table pub.edital_versoes disable trigger edital_versoes_imutavel")
     _admin(
-        "insert into pub.edital_versoes (edital_id, versao, hash_conteudo, campos_alterados, conteudo) values (%s, %s, repeat('b', 64), %s, '{}')",
+        "insert into pub.edital_versoes (edital_id, versao, hash_conteudo, campos_alterados, conteudo) values (%s, %s, repeat('b', 64), %s, %s)",
         ed,
         n,
         campos,
+        conteudo,
     )
     _admin("alter table pub.edital_versoes enable trigger edital_versoes_imutavel")
     _admin("update pub.editais set versao_atual = %s where id = %s", n, ed)
@@ -143,3 +153,84 @@ def test_varias_versoes_juntam_os_campos_e_encerrado_nao_avisa(cena: Any) -> Non
     )
     _versao(ed, 4, ["objeto"])
     assert reavaliar(conn)["avisados"] == 0
+
+
+def _itens(**descricoes: str) -> str:
+    itens = [
+        {"numero_item": int(k[1:]), "descricao": v, "unidade_medida": "UN"}
+        for k, v in descricoes.items()
+    ]
+    return json.dumps({"itens": itens, "itens_total": len(itens)})
+
+
+def _analise_aprovada(emp: str, ac: str, ed: str, n: int, quem: str) -> str:
+    item = _admin(
+        "insert into pub.edital_itens (edital_id, numero_item, descricao) values (%s, %s, 'Item') returning id",
+        ed, n,
+    )[0][0]  # fmt: skip
+    part = _admin(
+        "insert into priv.participacoes (empresa_id, acompanhamento_id, item_id) values (%s, %s, %s) returning id",
+        emp, ac, item,
+    )[0][0]  # fmt: skip
+    prod = _admin(
+        "insert into priv.produtos (empresa_id, categoria_id, codigo_interno, descricao) select %s, id, %s, 'Produto' from pub.categorias limit 1 returning id",
+        emp, f"R{n}",
+    )[0][0]  # fmt: skip
+    return str(
+        _admin(
+            "insert into priv.analises_item (empresa_id, participacao_id, produto_id, resumo, aprovado_por, aprovado_em, aprovado_resumo) "
+            "values (%s, %s, %s, 'COMPATÍVEL', %s, now(), 'COMPATÍVEL') returning id",
+            emp, part, prod, quem,
+        )[0][0]
+    )  # fmt: skip
+
+
+def _aprovadas() -> dict[str, tuple[bool, int | None]]:
+    return {
+        str(i): (em is not None, v)
+        for i, em, v in _admin("select id, aprovado_em, reaberta_versao from priv.analises_item")
+    }
+
+
+def test_retificacao_derruba_so_a_aprovacao_do_item_que_mudou(cena: Any) -> None:
+    conn, emp, ac, ed, gestor = cena
+    um, dois = (_analise_aprovada(emp, ac, ed, n, gestor) for n in (1, 2))
+    _versao(ed, 2, ["valor_estimado"], _itens(i1="Mesa", i2="Cadeira"))
+    reavaliar(conn)
+    assert _aprovadas() == {um: (True, None), dois: (True, None)}  # valor não é requisito técnico
+    _versao(ed, 3, ["itens"], _itens(i1="Mesa", i2="Cadeira giratória"))
+    reavaliar(conn)
+    assert _aprovadas() == {um: (True, None), dois: (False, 3)}
+    jobs = _admin("select payload->>'analise_id' from ops.jobs where tipo = 'analisar_item'")
+    assert [j[0] for j in jobs] == [dois]
+    corpos = [
+        c
+        for (c,) in _admin("select corpo from core.notificacoes where usuario_id = %s", gestor)
+        if "1 análise(s) técnica(s) voltaram para conferência" in c
+    ]
+    assert len(corpos) == 1
+    _versao(ed, 4, ["arquivos"], _itens(i1="Mesa", i2="Cadeira giratória"))
+    reavaliar(conn)
+    assert _aprovadas() == {
+        um: (False, 4),
+        dois: (False, 4),
+    }  # arquivo novo pode mudar qualquer requisito
+
+
+def test_conferido_antes_da_rodada_nao_cancela_a_reanalise(cena: Any) -> None:
+    conn, emp, ac, ed, gestor = cena
+    analise = _analise_aprovada(emp, ac, ed, 1, gestor)
+    proposta = str(
+        _admin(
+            "insert into priv.propostas (empresa_id, acompanhamento_id, versao, status, bloqueada, conteudo, total) values (%s, %s, 1, 'conferencia', false, '[]', 0) returning id",
+            emp, ac,
+        )[0][0]
+    )  # fmt: skip
+    _versao(ed, 2, ["objeto"])
+    _admin("update priv.acompanhamentos set edital_versao_vista = 2 where id = %s", ac)
+    assert reavaliar(conn)["avisados"] == 1
+    assert _aprovadas() == {analise: (False, 2)}
+    # sem resumo não dá para aprovar o resultado antigo antes do recálculo
+    assert _admin("select resumo from priv.analises_item") == [(None,)]
+    jobs = _admin("select payload->>'proposta_id' from ops.jobs where tipo = 'gerar_proposta'")
+    assert [j[0] for j in jobs] == [proposta]

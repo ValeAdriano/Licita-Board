@@ -16,7 +16,7 @@ export interface Analise {
   disponibilidade?: 'imediata' | 'sob_encomenda' | 'indisponivel' | null; prazoEntregaDias?: number | null; garantiaMeses?: number | null
   fichaDocumentoId?: string | null; precoCusto?: string | null; precoReferencia?: string | null
   posicaoAlternativa?: number | null; rotuloAlternativa?: RotuloAlternativa | null; riscosCount?: number; pendenciasCount?: number
-  resumo: Resumo | null; calculadoEm: string | null; aprovadoEm: string | null; aprovadoResumo: string | null; aprovadoPor: string | null; linhas: Linha[]
+  resumo: Resumo | null; calculadoEm: string | null; aprovadoEm: string | null; aprovadoResumo: string | null; aprovadoPor: string | null; reabertaVersao?: number | null; linhas: Linha[]
 }
 export interface Dados {
   participacao: { id: string; status: string; numeroItem: number | null; descricao: string | null; quantidade: string | null; unidadeMedida: string | null; acompanhamentoId: string; orgao: string | null; numeroEdital: string | null }

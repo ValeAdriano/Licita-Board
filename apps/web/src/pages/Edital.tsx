@@ -10,7 +10,7 @@ import { BENEFICIO, moeda, quando } from '../features/pesquisa/formato'
 import { Aviso, Botao, CabecalhoPagina, Campo, Cartao, Etiqueta, Legenda, Pagina } from '../ui'
 
 interface Item { id: string; numeroItem: number; descricao: string; quantidade: string | null; unidadeMedida: string | null; valorUnitario: string | null; valorTotal: string | null; beneficio: string; retirado: boolean }
-interface Arquivo { id: string; tipo: string; titulo: string | null; urlOrigem: string | null; statusArquivo: string; motivo: string | null; tamanho: string | null; paginas: number | null; statusExtracao: string; arquivoPaiId: string | null; statusCompactado: 'extraido' | 'pendente' | 'recusado' | null; motivoCompactado: string | null }
+interface Arquivo { id: string; tipo: string; titulo: string | null; urlOrigem: string | null; statusArquivo: string; retiradoNaVersao?: number | null; motivo: string | null; tamanho: string | null; paginas: number | null; statusExtracao: string; arquivoPaiId: string | null; statusCompactado: 'extraido' | 'pendente' | 'recusado' | null; motivoCompactado: string | null }
 interface Versao { versao: number; coletadaEm: string; camposAlterados: string[] }
 interface Edital {
   id: string; idExterno: string; numeroEdital: string | null; modalidade: string | null; objeto: string; valorEstimado: string | null; situacao: string | null
@@ -109,6 +109,7 @@ function Arquivos({ arquivos }: { arquivos: Arquivo[] }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
         <strong><bdi>{a.titulo ?? a.tipo}</bdi></strong>
         {a.arquivoPaiId ? <span className="text-sm text-tertiary">Dentro de <bdi>{porId.get(a.arquivoPaiId)?.titulo ?? 'compactado de origem'}</bdi></span> : null}
+        {a.retiradoNaVersao ? <div><Etiqueta cor="aviso">Retirado do edital na versão {a.retiradoNaVersao}</Etiqueta></div> : null}
         {a.statusCompactado ? (
           <div className="flex flex-wrap gap-1">
             <Etiqueta cor={a.statusCompactado === 'extraido' ? 'sucesso' : 'aviso'}>

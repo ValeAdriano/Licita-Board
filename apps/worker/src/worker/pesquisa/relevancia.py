@@ -54,7 +54,7 @@ def _trechos(
     if not consulta:
         return ()
     cur.execute(
-        "select arquivo_id, pagina, texto from pub.trechos where edital_id = %s "
+        "select arquivo_id, pagina, texto from pub.trechos_vigentes where edital_id = %s "
         "and tsv @@ websearch_to_tsquery('pub.pt_unaccent', %s) order by arquivo_id, pagina, ordem limit %s",
         (edital_id, consulta, LIMITE_TRECHOS),
     )

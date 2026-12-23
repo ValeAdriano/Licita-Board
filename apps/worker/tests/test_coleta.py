@@ -4,14 +4,17 @@ Age como vv_worker (`set role`); limpa o que criou. Nunca roda no banco `vv`."""
 import copy
 import os
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import psycopg
 import pytest
 
 from tests.test_pncp import FakeHttp
+from worker.connectors.pncp import Arquivo
 from worker.pesquisa.coleta import coletar
 from worker.pesquisa.http import ErroTransitorio
+from worker.pesquisa.repositorio import _arquivos
 
 ADMIN = os.environ.get("VV_ADMIN_URL_TEST", "")
 pytestmark = pytest.mark.skipif(not ADMIN, reason="sem banco de teste")
@@ -129,6 +132,62 @@ def test_retificacao_cria_versao_evento_e_item_retirado(conn: Any) -> None:
         )
         == 8
     )
+
+
+def test_arquivo_que_some_da_fonte_fica_retirado_e_e_baixado_de_novo_se_voltar(conn: Any) -> None:
+    coletar(conn, _execucao(), FakeHttp(), AGORA)
+    ident, edital, url, titulo, tipo = _admin(
+        "select id, edital_id, url_origem, titulo, tipo from pub.edital_arquivos order by url_origem limit 1"
+    )[0]
+    _admin("update pub.edital_arquivos set sha256 = repeat('a', 64) where id = %s", ident)
+    antigo = Arquivo(url=url, tipo=tipo, titulo=titulo)
+    compra = SimpleNamespace(
+        arquivos=[Arquivo(url="https://exemplo.test/novo.pdf", tipo="anexo", titulo="Novo")]
+    )
+
+    def gravar(versao: int) -> tuple[int, bool]:
+        novos, mudou = _arquivos(conn, edital, compra, versao)  # type: ignore[arg-type]
+        conn.commit()
+        return len(novos), mudou
+
+    def linhas() -> list[tuple[Any, ...]]:
+        return _admin(
+            "select titulo, retirado_na_versao from pub.edital_arquivos where url_origem = %s order by created_at",
+            url,
+        )
+
+    vazia = SimpleNamespace(arquivos=[])
+    assert _arquivos(conn, edital, vazia, 2) == ([], False)  # type: ignore[arg-type]
+    conn.commit()
+    assert linhas() == [(titulo, None)]  # lista vazia pode ser falha da fonte
+    assert gravar(3) == (1, True)
+    assert linhas() == [(titulo, 3)]
+    compra.arquivos.append(antigo)
+    assert gravar(4) == (1, True)  # voltou: pode ser outro conteúdo, então baixa de novo
+    assert linhas() == [(titulo, 3), (titulo, None)]
+    compra.arquivos.reverse()  # a fonte só mudou a ordem: não é retificação de arquivos
+    assert gravar(5) == (0, False)
+
+
+def test_arquivo_trocado_na_mesma_url_conta_como_mudanca_e_e_baixado(conn: Any) -> None:
+    class Trocado(HttpRetificado):
+        def get_json(self, url: str, params: dict[str, Any] | None = None) -> Any:
+            r = super().get_json(url, params)
+            if r and url.endswith("/arquivos"):
+                r = copy.deepcopy(r)
+                r[0]["titulo"] = "Edital RETIFICADO v2"
+            return r
+
+    coletar(conn, _execucao(), FakeHttp(), AGORA)
+    _admin("update pub.edital_arquivos set sha256 = repeat('a', 64)")
+    coletar(conn, _execucao(), Trocado(), AGORA)
+    assert "arquivos" in _admin("select campos_alterados from pub.edital_versoes where versao = 2")[0][0]  # fmt: skip
+    velho, novo = _admin(
+        "select id, retirado_na_versao, titulo from pub.edital_arquivos where edital_id = (select edital_id from pub.edital_versoes where versao = 2) order by created_at"
+    )
+    assert velho[1] == 2 and novo[1:] == (None, "Edital RETIFICADO v2")
+    pedidos = "select count(*) from ops.jobs where payload->>'arquivo_id' = %s"
+    assert _admin(pedidos, str(novo[0])) == [(1,)]
 
 
 def test_registro_malformado_e_isolado_e_a_coleta_fica_parcial(conn: Any) -> None:

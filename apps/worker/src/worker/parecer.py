@@ -26,7 +26,7 @@ def _paginas(conn: psycopg.Connection[Any], edital_id: Any) -> dict[int, str]:
     paginas: dict[int, str] = {}
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "select pagina, texto from pub.trechos where edital_id = %s order by pagina, ordem",
+            "select pagina, texto from pub.trechos_vigentes where edital_id = %s order by pagina, ordem",
             (edital_id,),
         )
         for r in cur.fetchall():

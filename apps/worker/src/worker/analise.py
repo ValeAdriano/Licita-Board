@@ -141,7 +141,7 @@ def analisar(conn: psycopg.Connection[Any], analise_id: str, empresa_job: Any = 
     """Devolve o resumo do item, ou None se a análise não existe (ou não é da empresa do job)."""
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "select a.id, a.empresa_id, a.participacao_id, a.produto_id, a.hash_resultado, a.aprovado_por, ac.edital_id "
+            "select a.id, a.empresa_id, a.participacao_id, a.produto_id, a.hash_resultado, a.aprovado_por, ac.edital_id, ac.id as acompanhamento_id "
             "from priv.analises_item a join priv.participacoes p on p.id = a.participacao_id "
             "join priv.acompanhamentos ac on ac.id = p.acompanhamento_id where a.id = %s",
             (analise_id,),
@@ -174,7 +174,7 @@ def analisar(conn: psycopg.Connection[Any], analise_id: str, empresa_job: Any = 
         paginas: dict[int, str] = {}
         if any(r["citacao_edital"] for r in reqs):
             cur.execute(
-                "select pagina, texto from pub.trechos where edital_id = %s order by pagina, ordem",
+                "select pagina, texto from pub.trechos_vigentes where edital_id = %s order by pagina, ordem",
                 (a["edital_id"],),
             )
             for r in cur.fetchall():
@@ -282,6 +282,20 @@ def analisar(conn: psycopg.Connection[Any], analise_id: str, empresa_job: Any = 
         "aprovado_resumo = case when %s then null else aprovado_resumo end where id = %s",
         (s, h, mudou, mudou, mudou, a["id"]),
     )
+    if mudou and a["aprovado_por"]:  # quem aprovou fica sabendo, se ainda tem acesso às análises
+        conn.execute(
+            "insert into core.notificacoes (usuario_id, empresa_id, modulo, tipo, titulo, corpo, link) "
+            "select distinct u.id, v.empresa_id, 'analises', 'analise_reaberta', 'Análise técnica voltou para conferência', "
+            "'O resultado de uma análise que você aprovou mudou (edital, requisito ou produto). Confira e aprove de novo.', %s "
+            "from core.usuarios u join core.vinculos v on v.usuario_id = u.id and v.ativo and v.deleted_at is null "
+            "join core.permissoes p on p.vinculo_id = v.id and p.modulo = 'analises' and p.acao = 'visualizar' "
+            "where u.id = %s and u.ativo and u.deleted_at is null and v.empresa_id = %s",
+            (
+                f"/agenda/acompanhamentos/{a['acompanhamento_id']}",
+                a["aprovado_por"],
+                a["empresa_id"],
+            ),
+        )
     _atualizar_alternativas(conn, a["empresa_id"], a["participacao_id"])
     conn.commit()
     log.info(

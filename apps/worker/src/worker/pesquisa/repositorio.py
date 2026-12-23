@@ -87,20 +87,41 @@ def _itens(conn: psycopg.Connection[Any], edital_id: Any, c: Compra, versao: int
     )
 
 
-def _arquivos(conn: psycopg.Connection[Any], edital_id: Any, c: Compra) -> list[str]:
+def _arquivos(
+    conn: psycopg.Connection[Any], edital_id: Any, c: Compra, versao: int
+) -> tuple[list[str], bool]:
+    """Ids dos arquivos a baixar e se o conjunto mudou (entrou, saiu, voltou ou trocou de título/tipo). Só mudar a ordem não conta.
+
+    Título ou tipo novo na mesma URL é tratado como arquivo trocado: a linha antiga fica retirada (o texto dela deixa de valer) e outra é
+    baixada. Se o conteúdo for o mesmo, `baixar` devolve a validade à antiga.
+    """
+    if not c.arquivos:  # pode ser falha da fonte: não retira nada
+        return [], False
+    listados = [list(x) for x in zip(*((a.url, a.titulo, a.tipo) for a in c.arquivos), strict=True)]
+    # Os filhos de um ZIP saem junto com ele. Arquivo enviado à mão não tem URL e não entra aqui.
+    mudou = (
+        conn.execute(
+            "with fora as (select r.id from pub.edital_arquivos r where r.edital_id = %s and r.url_origem is not null and r.arquivo_pai_id is null "
+            "and r.retirado_na_versao is null and not exists (select 1 from unnest(%s::text[], %s::text[], %s::text[]) l (url, titulo, tipo) "
+            "where l.url = r.url_origem and l.titulo is not distinct from r.titulo and l.tipo = r.tipo)) "
+            "update pub.edital_arquivos f set retirado_na_versao = %s from fora where fora.id in (f.id, f.arquivo_pai_id) and f.retirado_na_versao is null",
+            (edital_id, *listados, versao),
+        ).rowcount
+        > 0
+    )
     novos: list[str] = []
     for a in c.arquivos:
-        with conn.cursor() as cur:
-            cur.execute(
-                "insert into pub.edital_arquivos (edital_id, tipo, titulo, url_origem) "
-                "select %s, %s, %s, %s where not exists "
-                "(select 1 from pub.edital_arquivos where edital_id = %s and url_origem = %s) returning id",
-                (edital_id, a.tipo, a.titulo, a.url, edital_id, a.url),
-            )
-            r = cur.fetchone()
+        # O conflito é com a linha desta URL que nunca foi baixada (sem hash): ela é reaproveitada.
+        r = conn.execute(
+            "insert into pub.edital_arquivos (edital_id, tipo, titulo, url_origem) select %s, %s, %s, %s where not exists "
+            "(select 1 from pub.edital_arquivos where edital_id = %s and url_origem = %s and arquivo_pai_id is null and retirado_na_versao is null) "
+            "on conflict (edital_id, url_origem, coalesce(sha256, '')) do update set tipo = excluded.tipo, titulo = excluded.titulo, "
+            "status_arquivo = 'pendente', motivo = null, retirado_na_versao = null returning id",
+            (edital_id, a.tipo, a.titulo, a.url, edital_id, a.url),
+        ).fetchone()
         if r:
             novos.append(str(r[0]))
-    return novos
+    return novos, mudou or bool(novos)
 
 
 def gravar(conn: psycopg.Connection[Any], fonte_id: Any, c: Compra) -> Resultado:
@@ -135,7 +156,7 @@ def gravar(conn: psycopg.Connection[Any], fonte_id: Any, c: Compra) -> Resultado
             (edital_id, hash_novo, _json(conteudo)),
         )
         _itens(conn, edital_id, c, versao)
-        novos = _arquivos(conn, edital_id, c)
+        novos, _ = _arquivos(conn, edital_id, c, versao)
         conn.execute(
             "insert into pub.edital_eventos (edital_id, tipo, versao) values (%s, 'novo', 1)",
             (edital_id,),
@@ -155,7 +176,8 @@ def gravar(conn: psycopg.Connection[Any], fonte_id: Any, c: Compra) -> Resultado
     alterados = [k for k in CAMPOS_EDITAL if dumps(c.campos[k]) != dumps(antes_campos.get(k))]
     if dumps(c.conteudo()["itens"]) != dumps(antes.get("itens")):
         alterados.append("itens")
-    if dumps(c.conteudo()["arquivos"]) != dumps(antes.get("arquivos")):
+    novos, arquivos_mudaram = _arquivos(conn, edital_id, c, versao)
+    if arquivos_mudaram:
         alterados.append("arquivos")
     sets = ", ".join(f"{k} = %s" for k in CAMPOS_EDITAL)
     conn.execute(
@@ -169,7 +191,6 @@ def gravar(conn: psycopg.Connection[Any], fonte_id: Any, c: Compra) -> Resultado
         (edital_id, versao, hash_novo, alterados, _json(conteudo)),
     )
     _itens(conn, edital_id, c, versao)
-    novos = _arquivos(conn, edital_id, c)
     eventos = ["retificado"]
     if {"data_abertura_propostas", "data_encerramento_propostas", "data_sessao"} & set(alterados):
         eventos.append("data_alterada")

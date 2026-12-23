@@ -108,7 +108,7 @@ def minutar(
             )
             parecer = {"concorrente": par["concorrente"], "achados": cur.fetchall()}
         cur.execute(
-            "select pagina, texto from pub.trechos where edital_id = %s order by pagina, ordem",
+            "select pagina, texto from pub.trechos_vigentes where edital_id = %s order by pagina, ordem",
             (m["edital_id"],),
         )
         paginas: dict[int, str] = {}

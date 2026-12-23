@@ -70,7 +70,7 @@ def baixar(  # noqa: PLR0913
 ) -> str:
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "select id, edital_id, tipo, url_origem, status_arquivo, arquivo_pai_id "
+            "select id, edital_id, tipo, titulo, url_origem, status_arquivo, arquivo_pai_id, retirado_na_versao "
             "from pub.edital_arquivos where id = %s",
             (arquivo_id,),
         )
@@ -103,6 +103,7 @@ def baixar(  # noqa: PLR0913
         )
     except psycopg.errors.UniqueViolation:  # mesmo conteúdo já coletado nesta URL
         conn.rollback()
+        _revalidar(conn, a, v.sha256, arquivo_id)
         _marcar(conn, arquivo_id, "falhou", "conteúdo já coletado")
         return "duplicado"
     if v.tipo_real in COMPACTADOS:
@@ -115,6 +116,42 @@ def baixar(  # noqa: PLR0913
     )
     conn.commit()
     return "liberado"
+
+
+def _revalidar(
+    conn: psycopg.Connection[Any], novo: dict[str, Any], sha256: str | None, novo_id: str
+) -> None:
+    """Só o título mudou, ou o arquivo saiu e voltou igual: a linha já lida volta a valer (com os filhos do ZIP) e a nova sai."""
+    if novo["retirado_na_versao"] is not None:  # a fonte já tirou este também
+        return
+    antigo = conn.execute(
+        "update pub.edital_arquivos set retirado_na_versao = null, titulo = %s, tipo = %s "
+        "where edital_id = %s and url_origem = %s and sha256 = %s returning id",
+        (novo["titulo"], novo["tipo"], novo["edital_id"], novo["url_origem"], sha256),
+    ).fetchone()
+    assert antigo is not None  # noqa: S101 - é a linha do conflito
+    conn.execute(
+        "update pub.edital_arquivos set retirado_na_versao = null where arquivo_pai_id = %s",
+        antigo,
+    )
+    conn.execute(
+        "update pub.edital_arquivos f set retirado_na_versao = e.versao_atual from pub.editais e where e.id = f.edital_id and f.id = %s",
+        (novo_id,),
+    )
+    _refazer_analises(conn, novo["edital_id"], f"{antigo[0]}:{novo_id}")
+
+
+def _refazer_analises(conn: psycopg.Connection[Any], edital_id: Any, marca: str) -> None:
+    """O texto que vale mudou, e com ele a conferência das citações: refaz as análises que citam este edital, de qualquer empresa."""
+    # shortcut: um job por arquivo e análise; se edital com centenas de arquivos pesar na fila, juntar num job por edital.
+    conn.execute(
+        "select ops.enfileirar_pesquisa('analisar_item', x.empresa_id, jsonb_build_object('analise_id', x.id), 'analise:' || x.id || ':texto:' || %s) "
+        "from priv.analises_item x join priv.participacoes p on p.id = x.participacao_id and p.deleted_at is null "
+        "join priv.acompanhamentos ac on ac.id = p.acompanhamento_id and ac.deleted_at is null and ac.status not in ('encerrado', 'desistiu') "
+        "where ac.edital_id = %s and exists (select 1 from priv.requisitos_item q where q.participacao_id = x.participacao_id "
+        "and q.empresa_id = x.empresa_id and q.citacao_edital is not null and q.deleted_at is null)",
+        (marca, edital_id),
+    )
 
 
 def _resultado_compactado(
@@ -188,12 +225,14 @@ def _registrar_filho(  # noqa: PLR0913
     if chave is not None:
         s3.gravar(chave, conteudo)
     with conn.cursor() as cur:
-        # Mesmo conteúdo duas vezes no ZIP (ou ZIP reprocessado): uma linha só.
+        # Mesmo conteúdo duas vezes no ZIP (ou ZIP reprocessado): uma linha só. ZIP trocado que ainda traz o arquivo: a linha volta a valer.
         cur.execute(
             "insert into pub.edital_arquivos (edital_id, tipo, titulo, url_origem, coletado_em, tamanho, "
-            "sha256, tipo_real, arquivo_chave, status_arquivo, motivo, arquivo_pai_id) "
-            "values (%s, %s, %s, %s, now(), %s, %s, %s, %s, %s, %s, %s) "
-            "on conflict (edital_id, url_origem, coalesce(sha256, '')) do nothing returning id",
+            "sha256, tipo_real, arquivo_chave, status_arquivo, motivo, arquivo_pai_id, retirado_na_versao) "
+            "values (%s, %s, %s, %s, now(), %s, %s, %s, %s, %s, %s, %s, "
+            "(select retirado_na_versao from pub.edital_arquivos where id = %s)) "
+            "on conflict (edital_id, url_origem, coalesce(sha256, '')) do update set retirado_na_versao = excluded.retirado_na_versao, "
+            "arquivo_pai_id = excluded.arquivo_pai_id, titulo = excluded.titulo where edital_arquivos.retirado_na_versao is not null returning id",
             (
                 pai["edital_id"],
                 pai["tipo"],
@@ -205,6 +244,7 @@ def _registrar_filho(  # noqa: PLR0913
                 chave,
                 v.status,
                 (v.motivo or "")[:300] or None,
+                pai["id"],
                 pai["id"],
             ),
         )
@@ -219,7 +259,7 @@ def _registrar_filho(  # noqa: PLR0913
     else:
         conn.execute(
             "select ops.enfileirar_pesquisa('extrair_texto', null, %s::jsonb, %s)",
-            (json.dumps({"arquivo_id": filho}), f"extrair:{filho}:{v.sha256}"),
+            (json.dumps({"arquivo_id": filho}), f"extrair:{filho}:{v.sha256}:{pai['id']}"),
         )
     return 1
 
@@ -265,5 +305,6 @@ def extrair_texto(
             "select ops.enfileirar_pesquisa('indexar_trechos', null, %s::jsonb, %s)",
             (json.dumps({"arquivo_id": arquivo_id}), f"indexar:{arquivo_id}:{agora:%Y%m%d%H%M%S}"),
         )
+        _refazer_analises(conn, a["edital_id"], f"{arquivo_id}:{agora:%Y%m%d%H%M%S}")
     conn.commit()
     return ex.status

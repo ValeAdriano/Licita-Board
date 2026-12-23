@@ -60,6 +60,7 @@ export function Matriz({ empresaId, d, a, podeEditar, podeAprovar, aoMudar }: { 
         {aprovada ? <Etiqueta cor="sucesso">Aprovada por {a.aprovadoPor ?? '—'} em {dataHoraSP(a.aprovadoEm)}</Etiqueta> : null}
       </div>
       {a.calculadoEm ? <Legenda>Calculado em {dataHoraSP(a.calculadoEm)}. Mudar um requisito ou o produto recalcula e derruba a aprovação se o resultado mudar.</Legenda> : <Legenda>O cálculo está na fila; atualize em instantes.</Legenda>}
+      {a.reabertaVersao && !aprovada ? <Aviso tipo="atencao" texto={`O edital mudou na versão ${a.reabertaVersao}. Confira se os requisitos ainda valem e aprove de novo.`} /> : null}
       <Aviso texto={erro} />
       {d.requisitos.length === 0 ? <Legenda>Cadastre os requisitos do edital para ver a matriz.</Legenda> : (
         <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl ring-1 ring-secondary">

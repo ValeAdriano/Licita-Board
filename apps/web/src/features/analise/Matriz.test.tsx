@@ -29,6 +29,12 @@ describe('Matriz da análise técnica', () => {
     expect(screen.getByRole('button', { name: 'Aprovar análise técnica' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Conferir ficha técnica' })).toBeInTheDocument()
   })
+  it('avisa que o edital mudou até alguém aprovar de novo', () => {
+    const { rerender } = render(<Matriz empresaId="e1" d={dados} a={{ ...analise, reabertaVersao: 3 }} podeEditar podeAprovar aoMudar={() => {}} />)
+    expect(screen.getByText(/O edital mudou na versão 3/)).toBeInTheDocument()
+    rerender(<Matriz empresaId="e1" d={dados} a={{ ...analise, reabertaVersao: null }} podeEditar podeAprovar aoMudar={() => {}} />)
+    expect(screen.queryByText(/O edital mudou/)).toBeNull()
+  })
   it('formata o que o edital exige sem zeros à direita', () => {
     expect(exigido(dados.requisitos[0]!, dados.unidades)).toBe('no mínimo 100.5 kW')
     expect(exigido({ ...dados.requisitos[0]!, operador: 'entre', valorMax: '120.000000000000' }, dados.unidades)).toBe('entre 100.5 kW e 120 kW')

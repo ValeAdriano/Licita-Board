@@ -185,7 +185,7 @@ def enfileirar_etapas(conn: psycopg.Connection[Any], r: Resultado) -> int:
     for aid in r.arquivos_novos:
         conn.execute(
             "select ops.enfileirar_pesquisa('baixar_arquivo_edital', null, %s::jsonb, %s)",
-            (json.dumps({"arquivo_id": aid}), f"baixar:{aid}"),
+            (json.dumps({"arquivo_id": aid}), f"baixar:{aid}:{r.versao}"),
         )
     conn.execute(
         "select ops.enfileirar_pesquisa('avaliar_relevancia', null, %s::jsonb, %s)",

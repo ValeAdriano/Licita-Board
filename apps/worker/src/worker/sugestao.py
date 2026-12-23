@@ -51,7 +51,7 @@ def sugerir(
         )
         fontes = cur.fetchall()
         cur.execute(
-            "select pagina, texto from pub.trechos where edital_id = %s order by pagina, ordem",
+            "select pagina, texto from pub.trechos_vigentes where edital_id = %s order by pagina, ordem",
             (x["edital_id"],),
         )
         paginas: dict[int, str] = {}

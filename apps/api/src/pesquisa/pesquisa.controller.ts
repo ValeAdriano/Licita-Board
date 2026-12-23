@@ -149,8 +149,8 @@ export class PesquisaController {
       const arquivos = (await sql`
         select id, tipo, titulo, url_origem as "urlOrigem", coletado_em as "coletadoEm", tamanho::text as tamanho, sha256, tipo_real as "tipoReal",
                status_arquivo as "statusArquivo", motivo, paginas, status_extracao as "statusExtracao",
-               arquivo_pai_id as "arquivoPaiId", status_compactado as "statusCompactado", motivo_compactado as "motivoCompactado"
-          from pub.edital_arquivos where edital_id = ${id}::uuid order by tipo, titulo`.execute(tx)).rows;
+               arquivo_pai_id as "arquivoPaiId", status_compactado as "statusCompactado", motivo_compactado as "motivoCompactado", retirado_na_versao as "retiradoNaVersao"
+          from pub.edital_arquivos where edital_id = ${id}::uuid and (retirado_na_versao is null or sha256 is not null) order by tipo, titulo, retirado_na_versao desc nulls first`.execute(tx)).rows;
       const versoes = (await sql`
         select versao, coletada_em as "coletadaEm", campos_alterados as "camposAlterados"
           from pub.edital_versoes where edital_id = ${id}::uuid order by versao desc`.execute(tx)).rows;

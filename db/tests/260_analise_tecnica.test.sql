@@ -1,7 +1,7 @@
 -- Fase 06 · análise técnica: só por função, com permissão do módulo `analises`, isolada A x B, sem classificação pela API.
 begin;
 set local search_path = tap;
-select plan(15);
+select plan(16);
 
 select tests.criar_empresas_ab();
 select tests.criar_usuario('so_ver');
@@ -31,7 +31,7 @@ select throws_ok($$ select priv.criar_requisito(tests.empresa_id('A'), (select i
   'X', 'minimo', null, '>=', 1, null, null, null, true, null, null) $$, '42501', null, 'só visualizar não cria requisito');
 select is((select count(*)::int from priv.requisitos_item), 2, 'mas vê os requisitos da empresa');
 select tests.sair();
-update priv.analises_item set resumo = 'COMPATÍVEL' where empresa_id = tests.empresa_id('A');
+update priv.analises_item set resumo = 'COMPATÍVEL', reaberta_versao = 2 where empresa_id = tests.empresa_id('A');
 select tests.autenticar_como('editor');
 select throws_ok($$ select priv.aprovar_analise(tests.empresa_id('A'), (select id from priv.analises_item where empresa_id = tests.empresa_id('A'))) $$, '42501', null, 'editor sem aprovar não aprova');
 select tests.sair();
@@ -39,6 +39,7 @@ select tests.sair();
 select tests.autenticar_como('usuario_a');
 select lives_ok($$ select priv.aprovar_analise(tests.empresa_id('A'), (select id from priv.analises_item where empresa_id = tests.empresa_id('A'))) $$, 'quem aprova registra a aprovação técnica');
 select is((select aprovado_resumo from priv.analises_item where empresa_id = tests.empresa_id('A')), 'COMPATÍVEL', 'registra o resumo aprovado');
+select is((select reaberta_versao from priv.analises_item where empresa_id = tests.empresa_id('A')), null, 'aprovar encerra o pedido de nova conferência da retificação');
 select tests.sair();
 
 select tests.autenticar_como('usuario_b');

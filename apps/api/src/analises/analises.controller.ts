@@ -56,7 +56,7 @@ export class AnalisesController {
                case when ${verCustos} then pp.preco_referencia::text else null end as "precoReferencia",
                a.resumo, a.posicao_alternativa as "posicaoAlternativa", a.rotulo_alternativa as "rotuloAlternativa",
                a.riscos_count as "riscosCount", a.pendencias_count as "pendenciasCount",
-               a.calculado_em as "calculadoEm", a.aprovado_em as "aprovadoEm", a.aprovado_resumo as "aprovadoResumo", u.nome as "aprovadoPor"
+               a.calculado_em as "calculadoEm", a.aprovado_em as "aprovadoEm", a.reaberta_versao as "reabertaVersao", a.aprovado_resumo as "aprovadoResumo", u.nome as "aprovadoPor"
           from priv.analises_item a
           left join priv.produtos pr on pr.id = a.produto_id and pr.empresa_id = a.empresa_id
           left join priv.produto_precos pp on pp.produto_id = a.produto_id and pp.empresa_id = a.empresa_id

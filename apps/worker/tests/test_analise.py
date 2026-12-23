@@ -2,13 +2,16 @@
 
 import os
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
 import pytest
 
-from tests.test_coleta import _admin
+from tests.test_coleta import _admin, _n
+from tests.test_texto import S3Falso, pdf_simples
 from worker.analise import analisar
+from worker.pesquisa.arquivos import extrair_texto
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("VV_ADMIN_URL_TEST"), reason="sem banco de teste"
@@ -273,10 +276,29 @@ def test_mudar_o_resultado_derruba_a_aprovacao_e_job_de_outra_empresa_e_ignorado
         _admin("select aprovado_por from priv.analises_item where id = %s", cena["analise"])[0][0]
         == cena["usuario"]
     )
+    vinculo = _admin("insert into core.vinculos (usuario_id, empresa_id, papel) values (%s, %s, 'OPERADOR') returning id", cena["usuario"], cena["emp"])[0][0]  # fmt: skip
+    _admin(
+        "insert into core.permissoes (vinculo_id, empresa_id, modulo, acao) values (%s, %s, 'analises', 'visualizar')",
+        vinculo,
+        cena["emp"],
+    )
     _admin(
         "update priv.produtos set garantia_meses = 12 where id = %s", cena["prod"]
     )  # agora NÃO ATENDE
     assert analisar(cena["conn"], cena["analise"], cena["emp"]) == "REPROVADO"
+    avisos = (
+        "select count(*) from core.notificacoes where tipo = 'analise_reaberta' and usuario_id = %s"
+    )
+    try:
+        assert _admin(avisos, cena["usuario"]) == [(1,)]  # quem aprovou fica sabendo
+        analisar(cena["conn"], cena["analise"], cena["emp"])
+        assert _admin(avisos, cena["usuario"]) == [(1,)]  # e só uma vez
+    finally:
+        _admin("alter table core.notificacoes disable trigger user")
+        _admin("delete from core.notificacoes where usuario_id = %s", cena["usuario"])
+        _admin("alter table core.notificacoes enable trigger user")
+        _admin("delete from core.permissoes where vinculo_id = %s", vinculo)
+        _admin("delete from core.vinculos where id = %s", vinculo)
     assert (
         _admin("select aprovado_por from priv.analises_item where id = %s", cena["analise"])[0][0]
         is None
@@ -346,3 +368,50 @@ def test_citacao_da_ficha_privada_conferida_automaticamente_no_texto_extraido(ce
         cena["analise"],
     )[0]
     assert (pos, rotulo) == (1, "melhor_compativel")
+
+
+def test_citacao_de_arquivo_retirado_do_edital_nao_vale(cena: Any) -> None:
+    c = cena
+    _req(
+        c,
+        "Garantia",
+        tipo="garantia",
+        numero=36,
+        unidade=c["meses"],
+        citacao="garantia de 36 meses",
+        pagina=7,
+    )
+    verificada = "select citacao_verificada from priv.analise_linhas"
+    analisar(c["conn"], c["analise"], c["emp"])
+    assert _admin(verificada) == [(True,)]
+    _admin(
+        "update pub.edital_arquivos set retirado_na_versao = 2 where url_origem = 'https://exemplo.test/tr.pdf'"
+    )
+    try:
+        assert analisar(c["conn"], c["analise"], c["emp"]) == "PENDENTE"
+        assert _admin(verificada) == [(False,)]
+    finally:
+        _admin(
+            "update pub.edital_arquivos set retirado_na_versao = null where url_origem = 'https://exemplo.test/tr.pdf'"
+        )
+
+
+def test_texto_novo_do_edital_refaz_as_analises_dele(cena: Any) -> None:
+    c = cena
+    arq = str(_admin("update pub.edital_arquivos set status_arquivo = 'liberado', arquivo_chave = 'k', tipo_real = 'application/pdf' where url_origem = 'https://exemplo.test/tr.pdf' "
+                     "and edital_id = (select ac.edital_id from priv.participacoes p join priv.acompanhamentos ac on ac.id = p.acompanhamento_id where p.id = %s) returning id", c["part"])[0][0])  # fmt: skip
+    _req(
+        c,
+        "Garantia",
+        tipo="garantia",
+        numero=36,
+        unidade=c["meses"],
+        citacao="Garantia de 48 meses",
+        pagina=1,
+    )
+    s3 = S3Falso()
+    s3.gravar("k", pdf_simples("Garantia de 48 meses"))
+    pedidos = f"select count(*) from ops.jobs where tipo = 'analisar_item' and payload->>'analise_id' = '{c['analise']}'"
+    antes = _n(pedidos)
+    extrair_texto(c["conn"], arq, s3, None, datetime(2026, 12, 23, tzinfo=UTC))
+    assert _n(pedidos) == antes + 1

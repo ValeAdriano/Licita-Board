@@ -7,14 +7,17 @@ import stat
 import struct
 import zipfile
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from tests.test_coleta import _admin, _n, conn  # noqa: F401
 from tests.test_texto import AvFalso, DownloadFalso, S3Falso, _primeiro_arquivo, pdf_simples
+from worker.connectors.pncp import Arquivo
 from worker.pesquisa.arquivos import baixar, extrair_texto
 from worker.pesquisa.compactados import Limites, inspecionar, ler, nome_base
+from worker.pesquisa.repositorio import _arquivos
 
 MB = 1024 * 1024
 
@@ -209,6 +212,60 @@ def test_zip_extraido_segue_o_fluxo_normal_e_fica_ligado_ao_zip(conn: Any) -> No
     tid = str(_admin("select id from pub.edital_arquivos where titulo = 'termo.pdf'")[0][0])
     assert extrair_texto(conn, tid, s3, None, AGORA) == "ok"  # type: ignore[arg-type]
     assert _n(f"select count(*) from pub.trechos where arquivo_id = '{tid}'") == 1
+
+
+@com_banco
+def test_zip_retirado_antes_de_abrir_nao_cria_evidencia_vigente(conn: Any) -> None:
+    aid = _primeiro_arquivo(conn)
+    _admin("update pub.edital_arquivos set retirado_na_versao = 2 where id = %s", aid)
+    z = zip_de(("termo.pdf", pdf_simples("Termo antigo")))
+    baixar(conn, aid, DownloadFalso(z), S3Falso(), AvFalso())  # type: ignore[arg-type]
+    filho = "select retirado_na_versao from pub.edital_arquivos where arquivo_pai_id = %s"
+    assert _admin(filho, aid) == [(2,)]
+
+
+def _trocar(conn: Any, aid: str, titulo: str) -> str:
+    """A fonte relista a mesma URL com outro título (o que `_arquivos` faz na retificação)."""
+    ed, url, tipo = _admin(
+        "select edital_id, url_origem, tipo from pub.edital_arquivos where id = %s", aid
+    )[0]
+    compra = SimpleNamespace(arquivos=[Arquivo(url=url, tipo=tipo, titulo=titulo)])
+    (novo,), mudou = _arquivos(conn, ed, compra, 2)  # type: ignore[arg-type]
+    conn.commit()
+    assert mudou
+    return novo
+
+
+def _vigentes() -> list[tuple[Any, ...]]:
+    return _admin(
+        'select titulo, arquivo_pai_id is not null from pub.edital_arquivos where sha256 is not null and retirado_na_versao is null order by titulo collate "C"'
+    )
+
+
+@com_banco
+def test_zip_so_renomeado_volta_a_valer_com_os_filhos(conn: Any) -> None:
+    aid = _primeiro_arquivo(conn)
+    z = zip_de(("termo.pdf", pdf_simples("Termo de referencia")))
+    baixar(conn, aid, DownloadFalso(z), S3Falso(), AvFalso())  # type: ignore[arg-type]
+    novo = _trocar(conn, aid, "Edital v2")
+    assert _vigentes() == []  # até conferir o conteúdo, o texto antigo não vale
+    assert baixar(conn, novo, DownloadFalso(z), S3Falso(), AvFalso()) == "duplicado"  # type: ignore[arg-type]
+    assert _vigentes() == [("Edital v2", False), ("termo.pdf", True)]
+    fantasma = "select retirado_na_versao is not null from pub.edital_arquivos where id = %s"
+    assert _admin(fantasma, novo) == [(True,)]
+
+
+@com_banco
+def test_zip_trocado_mantem_o_arquivo_igual_e_retira_o_que_saiu(conn: Any) -> None:
+    aid = _primeiro_arquivo(conn)
+    igual = ("anexo.pdf", pdf_simples("Anexo sem mudanca"))
+    antes = zip_de(igual, ("termo.pdf", pdf_simples("Garantia de 12 meses")))
+    baixar(conn, aid, DownloadFalso(antes), S3Falso(), AvFalso())  # type: ignore[arg-type]
+    novo = _trocar(conn, aid, "Edital v2")
+    depois = zip_de(igual, ("termo_v2.pdf", pdf_simples("Garantia de 36 meses")))
+    assert baixar(conn, novo, DownloadFalso(depois), S3Falso(), AvFalso()) == "liberado"  # type: ignore[arg-type]
+    assert _vigentes() == [("Edital v2", False), ("anexo.pdf", True), ("termo_v2.pdf", True)]
+    assert [f[0] for f in _filhos(novo)] == ["anexo.pdf", "termo_v2.pdf"]
 
 
 @com_banco
