@@ -1,7 +1,7 @@
 -- Fase 09 · 9.3/10.4: modo sessão. Marcos por função, prazo de intenção, correção, aviso imediato, "não vamos recorrer", A x B.
 begin;
 set local search_path = tap;
-select plan(65);
+select plan(68);
 
 select tests.criar_empresas_ab();
 select tests.criar_usuario('operador');
@@ -155,6 +155,17 @@ select is(priv.sessao_atual(tests.empresa_id('A'), pg_temp.id('ac_a')), null, 's
 select tests.sair();
 select tests.autenticar_como('juridico');
 select throws_ok($$ select priv.descartar_intencao(tests.empresa_id('A'), pg_temp.id('ac_a'), 'mudamos de ideia depois') $$, '22023', null, 'intenção já manifestada não se descarta');
+select tests.sair();
+
+-- a tela da agenda não é atalho: dispensar a intenção pede a mesma permissão do modo sessão; os outros status seguem com agenda/editar
+create function pg_temp.pela_tela(p_status text) returns void language sql as $$
+  select priv.mudar_status_evento(tests.empresa_id('A'), (select id from priv.agenda_eventos where acompanhamento_id = pg_temp.id('ac_a') and tipo = 'intencao_recurso'), p_status, 'decisão registrada na agenda') $$;
+select tests.autenticar_como('operador');
+select throws_ok($$ select pg_temp.pela_tela('dispensado') $$, '42501', null, 'quem só edita a agenda não dispensa a intenção de recurso');
+select lives_ok($$ select pg_temp.pela_tela('em_elaboracao') $$, 'mas muda os outros status');
+select tests.sair();
+select tests.autenticar_como('usuario_a');
+select lives_ok($$ select pg_temp.pela_tela('dispensado') $$, 'quem elabora peça e edita a agenda dispensa');
 select tests.sair();
 
 -- permissão e A x B
