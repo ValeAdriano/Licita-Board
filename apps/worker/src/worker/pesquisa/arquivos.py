@@ -125,7 +125,7 @@ def _revalidar(
     if novo["retirado_na_versao"] is not None:  # a fonte já tirou este também
         return
     antigo = conn.execute(
-        "update pub.edital_arquivos set retirado_na_versao = null, titulo = %s, tipo = %s "
+        "update pub.edital_arquivos set retirado_na_versao = null, arquivo_pai_id = null, titulo = %s, tipo = %s "
         "where edital_id = %s and url_origem = %s and sha256 = %s returning id",
         (novo["titulo"], novo["tipo"], novo["edital_id"], novo["url_origem"], sha256),
     ).fetchone()
@@ -225,14 +225,17 @@ def _registrar_filho(  # noqa: PLR0913
     if chave is not None:
         s3.gravar(chave, conteudo)
     with conn.cursor() as cur:
-        # Mesmo conteúdo duas vezes no ZIP (ou ZIP reprocessado): uma linha só. ZIP trocado que ainda traz o arquivo: a linha volta a valer.
+        # Mesmo conteúdo duas vezes no ZIP (ou ZIP reprocessado): uma linha só. ZIP trocado que ainda traz o arquivo: a linha volta a
+        # valer, com o veredito de agora (o antivírus pode ter passado a reconhecer a ameaça).
         cur.execute(
             "insert into pub.edital_arquivos (edital_id, tipo, titulo, url_origem, coletado_em, tamanho, "
             "sha256, tipo_real, arquivo_chave, status_arquivo, motivo, arquivo_pai_id, retirado_na_versao) "
             "values (%s, %s, %s, %s, now(), %s, %s, %s, %s, %s, %s, %s, "
             "(select retirado_na_versao from pub.edital_arquivos where id = %s)) "
             "on conflict (edital_id, url_origem, coalesce(sha256, '')) do update set retirado_na_versao = excluded.retirado_na_versao, "
-            "arquivo_pai_id = excluded.arquivo_pai_id, titulo = excluded.titulo where edital_arquivos.retirado_na_versao is not null returning id",
+            "arquivo_pai_id = excluded.arquivo_pai_id, titulo = excluded.titulo, status_arquivo = excluded.status_arquivo, motivo = excluded.motivo, "
+            "arquivo_chave = excluded.arquivo_chave, tipo_real = excluded.tipo_real, coletado_em = excluded.coletado_em "
+            "where edital_arquivos.retirado_na_versao is not null or excluded.status_arquivo = 'bloqueado' returning id",
             (
                 pai["edital_id"],
                 pai["tipo"],

@@ -269,6 +269,37 @@ def test_zip_trocado_mantem_o_arquivo_igual_e_retira_o_que_saiu(conn: Any) -> No
 
 
 @com_banco
+def test_arquivo_igual_que_agora_tem_virus_volta_bloqueado(conn: Any) -> None:
+    aid = _primeiro_arquivo(conn)
+    igual = ("anexo.pdf", pdf_simples("Anexo"))
+    baixar(conn, aid, DownloadFalso(zip_de(igual)), S3Falso(), AvFalso())  # type: ignore[arg-type]
+    novo = _trocar(conn, aid, "Edital v2")
+    depois = zip_de(igual, ("outro.pdf", pdf_simples("Outro")))
+
+    class AvAtualizado(AvFalso):
+        def varrer(self, dados: bytes) -> str | None:
+            return "Eicar" if dados == igual[1] else None
+
+    baixar(conn, novo, DownloadFalso(depois), S3Falso(), AvAtualizado())  # type: ignore[arg-type]
+    assert [(f[0], f[1], f[4] is None) for f in _filhos(novo)] == [
+        ("anexo.pdf", "bloqueado", True),
+        ("outro.pdf", "liberado", False),
+    ]
+
+
+@com_banco
+def test_zip_que_vira_o_proprio_pdf_sai_se_a_fonte_o_retirar(conn: Any) -> None:
+    aid = _primeiro_arquivo(conn)
+    pdf = pdf_simples("Termo de referencia")
+    baixar(conn, aid, DownloadFalso(zip_de(("termo.pdf", pdf))), S3Falso(), AvFalso())  # type: ignore[arg-type]
+    direto = _trocar(conn, aid, "Termo solto")
+    assert baixar(conn, direto, DownloadFalso(pdf), S3Falso(), AvFalso()) == "duplicado"  # type: ignore[arg-type]
+    assert _vigentes() == [("Termo solto", False)]
+    _trocar(conn, aid, "Termo v3")
+    assert _vigentes() == []
+
+
+@com_banco
 def test_zip_bomb_recusado_sem_nenhum_filho(conn: Any) -> None:
     aid = _primeiro_arquivo(conn)
     s3 = S3Falso()
