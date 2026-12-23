@@ -6,7 +6,7 @@ Instruções para **qualquer agente de IA** (Claude Code, Antigravity, Codex, Pa
 
 Nada está funcionando de verdade ainda; o objetivo agora é **construir o máximo no menor tempo**. Endurecimento (testes completos, revisões, CI, relatório) vem depois, quando houver o que endurecer. Este modo **vale acima** de qualquer regra de processo abaixo que o contrarie. Valem sempre as regras de segurança da §3 (sem segredo, sem dado real, RLS nunca desligado, dinheiro em `numeric`, etc.).
 
-- **Tudo direto na `dev`** (decisão do Adriano, 2026-12-16). A `dev` vai para o `main` com `/integrar` quando um conjunto estiver estável, e o `main` vai para a `producao` só com confirmação do Adriano (a `producao` publica no Railway). Onde este arquivo ou `docs/` disserem "no `main`" como lugar de trabalho, leia "na `dev`". Sem branch de tarefa, sem PR, sem worktree (salvo agentes em paralelo), sem "PR N" no plano. Commit curto (1 a 3 linhas, Conventional Commits em português) e push quando fechar um bloco de trabalho. Nunca `--force`.
+- **Tudo direto na `dev`** (decisão do Adriano, 2026-12-16). A `dev` vai para o `main` por fast-forward (`git merge --ff-only dev`) quando o Adriano pedir, e o `main` vai para a `producao` só com confirmação do Adriano (a `producao` publica no Railway). Onde este arquivo ou `docs/` disserem "no `main`" como lugar de trabalho, leia "na `dev`". Sem branch de tarefa, sem PR, sem worktree (salvo agentes em paralelo), sem "PR N" no plano. Commit curto (1 a 3 linhas, Conventional Commits em português) e push quando fechar um bloco de trabalho. Nunca `--force`.
 - **Não use o CI do GitHub.** Ele só roda sob demanda (`workflow_dispatch`). Não espere, não consulte e não corrija CI; não escreva scripts de espera. Falha de CI não é problema agora.
 - **Testes não travam o avanço.** Escreva o teste quando ele acelerar você (regra com muitos casos, SQL complicado); caso contrário, siga. Rode localmente só o que for rápido e útil. Não diga "testado" sem ter rodado. O teste de isolamento A x B (regra 13) e os e2e viram requisito **antes de qualquer uso real**, não antes de continuar.
 - **Sem cerimônia:** nada de subagente revisor/auditor (`revisor-migration`, `revisor-seguranca`, `auditor-fase`) **fora das exceções abaixo**, nada de relatório de fase, descrição de PR, checklist de DoD, nem ameaça/ADR por tabela. Registre só o essencial: uma linha no `docs/agents/em-andamento.md` e o que mudar de arquitetura em ADR. Revisão e relatório voltam quando o Adriano pedir.
@@ -123,6 +123,8 @@ PGPORT=5433 PGPASSWORD=<POSTGRES_PASSWORD do .env> db/scripts/test-local.sh   # 
                                        # ATENÇÃO: troca as senhas dos papéis vv_* do servidor; no Postgres do compose, depois rode
                                        # scripts/dev-up.sh (restaura as senhas do .env) ou use um Postgres separado
 
+scripts/test-banco.sh pgtap|e2e|worker   # PREFIRA ESTE: testes com banco num Postgres descartável, sem mexer na stack de dev
+
 # Primeiro usuário (SUPERADMIN) e dados fictícios de dev: roda como vv_owner, fora da API
 set -a && . ./.env && set +a && export DATABASE_URL="postgres://vv_owner:$VV_OWNER_PASSWORD@localhost:5433/vv"
 node scripts/criar-usuario.mjs --email voce@empresa.com.br --nome "Seu Nome" --superadmin [--ficticio]
@@ -161,7 +163,7 @@ Rode só o que for rápido e útil (modo rápido, §0). Não diga "testado" sem 
 
 **Banco.** Toda tabela privada tem `id uuid` (v7), `empresa_id uuid not null`, `created_at`, `updated_at`, `created_by`, `deleted_at` (soft delete). Schemas: `core`, `pub`, `priv`, `ops`, `audit` (ver ADR-003). Policies chamam `core.has_permission(empresa_id, modulo, acao)`. Migration com bloco de rollback comentado (`-- down:`) ao final.
 
-**Git.** Trabalho direto no `main` (regra 1). Commits no formato Conventional Commits em português: `feat(agenda): gera prazo de impugnação`, um assunto por commit. Nada de descrição longa: 1 a 3 linhas dizendo o que mudou (e dependência nova, se houver). Agentes em paralelo usam worktree com branch local (§10) e integram no `main` do mesmo jeito.
+**Git.** Trabalho direto na `dev` (regra 1). Commits no formato Conventional Commits em português: `feat(agenda): gera prazo de impugnação`, um assunto por commit. Nada de descrição longa: 1 a 3 linhas dizendo o que mudou (e dependência nova, se houver). Agentes em paralelo usam worktree com branch local (§10) e integram na `dev` do mesmo jeito.
 
 **Testes.** Teste primeiro para `rules/`, permissões e isolamento. Cobertura mínima 80% em permissão, preço, prazos e análise técnica; `rules/precos.py` 100%. Nada de rede real em teste: fixtures gravadas.
 
@@ -195,9 +197,9 @@ Pergunte com: contexto em 1 linha, opções (com a sua recomendação primeiro) 
 
 ## 10. Vários agentes ao mesmo tempo
 
-- Uma tarefa = um agente. Agente sozinho trabalha direto no `main`. Agentes em paralelo usam worktree (`git worktree add ../vv-<tarefa> -b <branch>`) e, ao terminar, integram no `main` com rebase local e push (sem `--force`).
+- Uma tarefa = um agente. Agente sozinho trabalha direto na `dev`. Agentes em paralelo usam worktree (`git worktree add ../vv-<tarefa> -b <branch>`) e, ao terminar, integram na `dev` com rebase local e push (sem `--force`).
 - **Só um agente por vez escreve em `db/migrations/`.** Migrations usam timestamp, mas ordem lógica importa; quem pegar a tarefa de banco anota em [`docs/agents/em-andamento.md`](docs/agents/em-andamento.md).
-- Front e worker podem andar em paralelo depois que a migration da fase estiver no `main` e os tipos gerados.
+- Front e worker podem andar em paralelo depois que a migration da fase estiver na `dev` e os tipos gerados.
 - Ao terminar ou pausar, deixe um **handoff** em `em-andamento.md` (ou no corpo do commit): o que foi feito, o que falta, comandos para verificar, dúvidas abertas. Modelo em [`docs/agents/handoff.md`](docs/agents/handoff.md).
 - Revisão cruzada (e subagentes revisores) só quando o Adriano pedir ou nas exceções da §0.
 - **Modo orquestrado (Paseo):** um orquestrador (Claude) consome [`docs/agents/fila.md`](docs/agents/fila.md) e dispara workers em worktrees `orq/<id>`. O worker não faz push e não edita `COMECE-AQUI.md`, `em-andamento.md`, `roadmap.md` nem `fila.md`: descreve o efeito na nota de entrega. O orquestrador confere com `scripts/conferir-entrega.py`, integra com `git merge --squash` e atualiza esses arquivos **no mesmo commit** (regra 20). Detalhes e roteamento por modelo: [`docs/agents/orquestracao.md`](docs/agents/orquestracao.md).

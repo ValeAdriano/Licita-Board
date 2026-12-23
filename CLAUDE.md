@@ -15,20 +15,7 @@ As regras do projeto valem para todos os agentes e estão em `AGENTS.md`, import
 
 ### Comandos do projeto (`.claude/commands/`)
 
-| Comando | Uso |
-| --- | --- |
-| `/spec 01` | Escreve ou revisa `docs/specs/fase-01.md` a partir do Prompt Mestre e do plano |
-| `/migration <descrição>` | Gera migration + RLS + pgTAP de isolamento, seguindo `db/` (regras em `db/AGENTS.md`) |
-| `/isolamento <schema.tabela>` | Escreve o teste A x B de uma tabela |
-| `/adr <título>` | Cria o próximo ADR a partir do modelo |
-| `/revisar` | Revisa a branch atual contra o Definition of Done e o modelo de ameaças |
-| `/relatorio-fase 01` | Gera `docs/phase-reports/fase-01.md` com evidências reais |
-| `/handoff` | Registra o estado da tarefa para outro agente ou sessão continuar |
-| `/kickoff [contexto]` | Reconhecimento da sessão: graphify, `make test-all`, fila conferida, decisões pendentes (sem código) |
-| `/item Q-NN` | Executa um item da fila em blocos, direto na `dev` (`docs/agents/prompts/08-kickoff.md`) |
-| `/orquestrar [contexto]` | Orquestrador do Paseo: consome `docs/agents/fila.md` e delega a workers (`docs/agents/orquestracao.md`) |
-
-Os comandos são finos: cada um aponta para um prompt neutro em `docs/agents/prompts/`, que qualquer outro agente também usa.
+São finos: cada um aponta para um prompt neutro em `docs/agents/prompts/`, que qualquer outro agente também usa. Os do dia a dia: `/kickoff` (reconhecimento, sem código), `/item Q-NN` (executa um item da fila) e `/handoff` (passa o bastão).
 
 ### Subagentes (`.claude/agents/`)
 
@@ -38,30 +25,36 @@ Os comandos são finos: cada um aponta para um prompt neutro em `docs/agents/pro
 
 ### Hooks (`.claude/hooks/guard.py`)
 
-Bloqueiam antes de executar: credencial de banco/S3/chave-mestra/service role em `apps/web`, credencial de `vv_worker`/`vv_owner` em `apps/api`, edição de `.env` reais, edição de migration já commitada no `main` (`db/migrations/`), RLS desligado, `float` em `rules/`. Pedem confirmação em comandos destrutivos (`git push --force`, `docker compose down -v`, `docker volume rm`, `dbmate drop`, comandos de produção, `drop database`, `rm -rf /`...). Se um hook bloquear, **não contorne**: explique ao Adriano e peça orientação.
+Bloqueiam antes de executar: credencial de banco/S3/chave-mestra/service role em `apps/web`, credencial de `vv_worker`/`vv_owner` em `apps/api`, edição de `.env` reais, edição de migration já commitada na `dev` ou no `main` (`db/migrations/`), RLS desligado, `float` em `rules/`. Pedem confirmação em comandos destrutivos (`git push --force`, `docker compose down -v`, `docker volume rm`, `dbmate drop`, comandos de produção, `drop database`, `rm -rf /`...). Se um hook bloquear, **não contorne**: explique ao Adriano e peça orientação.
 
 ### Testes em blocos e hooks de teste (setup `claude-setup`, 2026-11-26)
 
-- Alvos: `make test-file F=<arquivo>`, `make test-block B=<nome>` (blocos em `.claude/test-blocks.tsv`), `make test-changed`, `make test-all`. O roteador `.claude/bin/test-monorepo.sh` manda cada arquivo para o app certo (web/api: `vitest related`; worker: `pytest` do `test_<módulo>.py`). `db/`, `infra/` e e2e não rodam no automático: use `make test-block B=api-e2e` ou o pgTAP da §6 do AGENTS.md.
+- Alvos: `make test-file F=<arquivo>`, `make test-block B=<nome>` (blocos em `.claude/test-blocks.tsv`), `make test-changed`, `make test-all`. O roteador `.claude/bin/test-monorepo.sh` manda cada arquivo para o app certo (web/api: `vitest related`; worker: `pytest` do `test_<módulo>.py`). `db/`, `infra/` e e2e não rodam no automático: use os blocos com banco abaixo.
 - Hooks: ao editar código, roda os testes relacionados (só as falhas voltam); ao encerrar o turno, roda os afetados pelo diff. Desligar o do encerramento: `touch .claude/NO_STOP_TESTS`.
 - Trava: sem `.claude/ALLOW_TESTS` (fora do git, só nesta máquina) nenhum teste roda. Worktrees de workers não têm a trava, então lá os hooks não rodam.
 - Os agentes e as regras gerais vêm do claude-kit (`~/.claude/kit`): `explorador`, `testador`, `implementador`, `revisor`, mais `ui-designer` e a skill `design-guide`. **O modo rápido (AGENTS.md §0) vence as regras gerais do kit**: tudo na `dev`, sem branch de tarefa, e o `revisor` só nas exceções do AGENTS.md §0 ou quando o Adriano pedir. Para levar a `dev` ao `main` (só quando o Adriano pedir): `git switch main && git merge --ff-only dev && git push`, depois volte para a `dev`. O `/integrar` do kit não serve aqui: ele espera uma branch de tarefa.
 
 ### Testes por setor
 
-Durante o trabalho, rode só o setor (`make test-block B=<setor>`); `make test-all` só no fim.
+Durante o trabalho, rode só o setor (`make test-block B=<bloco>`); `make test-all` só no fim. Ele **não** inclui banco: se mexeu em `db/`, na API ou em job do worker, rode também o bloco com banco.
 
-| Setor | Pastas | Bloco |
-| --- | --- | --- |
-| web | `apps/web` | `web`, `web-checks` (lint + tipos) |
-| api | `apps/api` | `api`, `api-checks`; `api-e2e` precisa de Postgres |
-| worker | `apps/worker` | `worker`, `worker-rules` (cobertura), `worker-checks` |
-| banco | `db/` | `isolamento`; pgTAP via `db/scripts/test-local.sh` (Docker) |
-| guardas | `scripts/`, `.claude/hooks` | `python3 -m unittest discover -s scripts/tests` e `-s .claude/hooks/tests` |
+| Setor | Pastas | Sem banco | Com banco (só Docker aberto) |
+| --- | --- | --- | --- |
+| web | `apps/web` | `web`, `web-checks` (lint + tipos) | — |
+| api | `apps/api` | `api`, `api-checks` | `api-e2e` |
+| worker | `apps/worker` | `worker` (pula os de banco), `worker-rules` (cobertura), `worker-checks` | `worker-db` |
+| banco | `db/` | `isolamento` (só confere se cada tabela tem teste) | `db` (pgTAP e rollback das migrations) |
+| guardas | `scripts/`, `.claude/hooks` | `guardas` | — |
+
+Os blocos com banco usam `scripts/test-banco.sh`: Postgres descartável em porta livre, sem mexer nas senhas da stack de dev, e podem rodar em paralelo.
+
+### Docker
+
+Nada fica no ar: ao terminar, `docker compose down` (nunca `-v`). Os containers `supabase_*_eixo-v2` são de outro projeto.
 
 ### Só com confirmação do Adriano
 
-- Push, merge ou qualquer escrita na branch `producao`: ela publica no Railway.
+- Produção é o Railway (projeto `vv-licitacoes`): push ou merge na branch `producao` (publica), variáveis, serviços, banco, `railway config apply` e `infra/railway/subir.sh`.
 
 ### Supabase (revisão 1, descontinuado)
 
