@@ -5,6 +5,7 @@ import { useEnvio } from '../features/acesso/conta/useEnvio'
 import { useAcesso } from '../features/acesso/contexto'
 import { useGet } from '../features/acesso/useGet'
 import { ArquivoTerceiro } from '../features/juridico/ArquivoTerceiro'
+import { ConferenciaConcorrente, type ExigenciaConcorrente, type NumeroConcorrente } from '../features/juridico/ConferenciaConcorrente'
 import { RECOMENDACAO } from '../features/juridico/Pareceres'
 import { AreaTexto, Aviso, Botao, CabecalhoPagina, Campo, Cartao, Etiqueta, Legenda, Pagina, Selecao } from '../ui'
 
@@ -14,6 +15,8 @@ interface Detalhe {
   parecer: { id: string; concorrente: string; texto: string | null; recomendacao: string | null; recomendacaoJustificativa: string | null; validacao: { codigo: string; mensagem: string; bloqueia: boolean }[] | null; validadaEm: string | null; bloqueado: boolean; analiseStatus: string; analiseErro: string | null; pecaId: string | null } | null
   achados: Achado[]
   arquivos: { id: string; nome: string; caracteres: number }[]
+  exigencias: ExigenciaConcorrente[]
+  numeros: NumeroConcorrente[]
 }
 const TIPO: Record<string, string> = { certidao: 'Certidão', economico_financeiro: 'Econômico-financeiro', atestado: 'Atestado', signatario: 'Signatário', me_epp: 'ME/EPP', produto_tecnico: 'Produto/técnico', proposta: 'Proposta', inexequibilidade: 'Inexequibilidade', outro: 'Outro' }
 const CLASSE: Record<string, string> = { forte: 'Forte', moderada: 'Moderada', fraca: 'Fraca' }
@@ -29,7 +32,7 @@ export default function ParecerPagina() {
   const [abrir, setAbrir] = useState({ concorrente: '', texto: '' })
   const [rec, setRec] = useState({ recomendacao: 'recorrer', justificativa: '' })
   if (!empresaId || !participacao) return <p className="py-10 text-center text-sm text-tertiary">Selecione uma empresa.</p>
-  if (det.erro) return <p className="py-10 text-center text-sm text-tertiary">Item não encontrado ou sem permissão.</p>
+  if (det.erro && !det.dados) return <p className="py-10 text-center text-sm text-tertiary">Item não encontrado ou sem permissão.</p>
   if (!det.dados) return <p role="status" className="text-sm text-tertiary">Carregando…</p>
   const { resultado: r, parecer: p, achados } = det.dados
   const base = `/empresas/${empresaId}/juridico/pareceres`
@@ -40,7 +43,7 @@ export default function ParecerPagina() {
     <Pagina larga>
       <Link to="/juridico">← Jurídico</Link>
       <CabecalhoPagina titulo={`Viabilidade recursal · item ${r.numeroItem ?? '—'}`} subtitulo={`${r.orgao ?? ''}${r.numeroEdital ? ` · edital nº ${r.numeroEdital}` : ''} · ${r.item ?? ''}`} acoes={p ? <Etiqueta cor="marca">Parecer aberto</Etiqueta> : null} />
-      <Aviso texto={erro} />
+      <Aviso texto={erro ?? det.erro} />
       <Legenda>Resultado: {r.resultado}{r.vencedoraNome ? ` · vencedora: ${r.vencedoraNome}` : ''}{r.vencedoraMarcaModelo ? ` (${r.vencedoraMarcaModelo})` : ''}{r.motivo ? ` · motivo: ${r.motivo}` : ''}. ⚖️ Os critérios de classificação (forte, moderada, fraca) são do jurídico: o sistema só confere se há prova, fundamento da base verificada e citação no texto. (EM DESENVOLVIMENTO)</Legenda>
       {!p ? (
         editar && r.gatilhoRecursal ? (
@@ -70,6 +73,7 @@ export default function ParecerPagina() {
               aoLiberar={async (documentoId) => { await chamar('POST', `${base}/${p.id}/arquivos`, { documentoId }); det.recarregar() }} />
           </> : null}
         </Cartao>
+        <ConferenciaConcorrente base={base} parecerId={p.id} exigencias={det.dados.exigencias} numeros={det.dados.numeros} editar={editar} recarregar={det.recarregarEmFundo} />
         {achados.map((a) => <AchadoCartao key={a.id + a.paginaEdital + String(a.concorrenteConfere)} a={a} parecerId={p.id} editar={editar} enviando={enviando} enviar={enviar} base={base} recarregar={det.recarregar} />)}
         {editar ? <NovoAchado parecerId={p.id} base={base} enviando={enviando} enviar={enviar} recarregar={det.recarregar} /> : null}
         <Cartao><h2>Recomendação do jurídico</h2>

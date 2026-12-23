@@ -13,6 +13,10 @@ const achadoSchema = z.object({
   descricao: z.string().trim().min(3).max(600), citacaoConcorrente: z.string().trim().max(1500).nullable().optional(), citacaoEdital: z.string().trim().max(1500).nullable().optional(),
   prova: z.string().trim().max(1000).nullable().optional(), fundamento: z.string().trim().max(500).nullable().optional(), classificacao: z.enum(['forte', 'moderada', 'fraca']).nullable().optional(),
 }).strict();
+const exigenciaSchema = z.object({ apresentado: z.boolean(), validade: z.iso.date().nullable(), semVencimento: z.boolean(), prova: z.string().trim().max(1000).nullable().optional() }).strict()
+  .refine((d) => d.validade === null || (d.apresentado && !d.semVencimento), 'Validade só para documento apresentado e com vencimento.');
+const decimal = z.string().regex(/^\d{1,14}(\.\d{1,4})?$/);
+const numeroSchema = z.object({ rotulo: z.string().trim().min(3).max(200), numerador: z.string().regex(/^-?\d{1,14}(\.\d{1,4})?$/), denominador: decimal, sentido: z.enum(['minimo', 'maximo']), limite: decimal, prova: z.string().trim().max(1000).nullable().optional() }).strict();
 const recomendacaoSchema = z.object({ recomendacao: z.enum(['recorrer', 'nao_recorrer', 'apenas_registrar']), justificativa: z.string().trim().min(10).max(1000) }).strict();
 
 // Parecer de viabilidade recursal (spec fase-10, 10.4/10.5). A API só grava por função do banco; o worker confere a EVIDÊNCIA (código puro) e a
@@ -61,7 +65,15 @@ export class PareceresController {
       const arquivos = parecer ? (await sql`
         select id, documento_id as "documentoId", versao_id as "versaoId", nome, caracteres, created_at as "criadoEm"
           from priv.juridico_arquivos where parecer_id = ${(parecer as { id: string }).id}::uuid and empresa_id = ${empresa}::uuid order by created_at`.execute(tx)).rows : [];
-      return { resultado: res, parecer: parecer ?? null, achados, arquivos };
+      // Habilitação da concorrente (10.4): cada exigência do edital, com o que já se conferiu (sem linha = não conferida), e os números comparados.
+      const exigencias = parecer ? (await sql`
+        select x.exigencia_id as "exigenciaId", x.nome, x.pasta, c.id as "conferenciaId", c.apresentado, c.validade::text, c.sem_vencimento as "semVencimento", c.prova, c.situacao, c.sessao::text, c.aviso
+          from priv.exigencias_do_parecer(${empresa}::uuid, ${(parecer as { id: string }).id}::uuid) x
+          left join priv.parecer_conferencias c on c.exigencia_id = x.exigencia_id and c.parecer_id = ${(parecer as { id: string }).id}::uuid`.execute(tx)).rows : [];
+      const numeros = parecer ? (await sql`
+        select id, rotulo, trim_scale(numerador)::text as numerador, trim_scale(denominador)::text as denominador, sentido, trim_scale(limite)::text as limite, apurado::text, prova, situacao
+          from priv.parecer_conferencias where parecer_id = ${(parecer as { id: string }).id}::uuid and empresa_id = ${empresa}::uuid and exigencia_id is null order by created_at, id`.execute(tx)).rows : [];
+      return { resultado: res, parecer: parecer ?? null, achados, arquivos, exigencias, numeros };
     });
     if (!r) throw new NotFoundException();
     return r;
@@ -118,6 +130,42 @@ export class PareceresController {
   @HttpCode(204)
   async removerAchado(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('achado', new ParseUUIDPipe()) achado: string) {
     await this.q(req, (tx) => sql`select priv.remover_achado(${empresa}::uuid, ${achado}::uuid)`.execute(tx));
+  }
+
+  // O que a pessoa viu nos documentos da concorrente. A API só grava; quem compara é o worker.
+  @Permissao('juridico', 'elaborar_peca')
+  @Put('empresas/:empresa/juridico/pareceres/:id/exigencias/:exigencia')
+  @HttpCode(204)
+  async conferirExigencia(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Param('exigencia', new ParseUUIDPipe()) exigencia: string, @Body() corpo: unknown) {
+    const d = validar(exigenciaSchema, corpo);
+    await this.q(req, (tx) => sql`
+      select priv.conferir_exigencia_concorrente(${empresa}::uuid, ${id}::uuid, ${exigencia}::uuid, ${d.apresentado}, ${d.validade}::date, ${d.semVencimento}, ${d.prova ?? null})`.execute(tx));
+  }
+
+  @Permissao('juridico', 'elaborar_peca')
+  @Post('empresas/:empresa/juridico/pareceres/:id/numeros')
+  @HttpCode(201)
+  async criarNumero(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
+    const d = validar(numeroSchema, corpo);
+    const r = await this.q(req, (tx) => sql<{ id: string }>`
+      select priv.conferir_numero_concorrente(${empresa}::uuid, ${id}::uuid, null, ${d.rotulo}, ${d.numerador}::numeric, ${d.denominador}::numeric, ${d.sentido}, ${d.limite}::numeric, ${d.prova ?? null}) as id`.execute(tx));
+    return { id: r.rows[0]?.id };
+  }
+
+  @Permissao('juridico', 'elaborar_peca')
+  @Put('empresas/:empresa/juridico/pareceres/:id/numeros/:numero')
+  @HttpCode(204)
+  async editarNumero(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Param('numero', new ParseUUIDPipe()) numero: string, @Body() corpo: unknown) {
+    const d = validar(numeroSchema, corpo);
+    await this.q(req, (tx) => sql`
+      select priv.conferir_numero_concorrente(${empresa}::uuid, ${id}::uuid, ${numero}::uuid, ${d.rotulo}, ${d.numerador}::numeric, ${d.denominador}::numeric, ${d.sentido}, ${d.limite}::numeric, ${d.prova ?? null})`.execute(tx));
+  }
+
+  @Permissao('juridico', 'elaborar_peca')
+  @Delete('empresas/:empresa/juridico/pareceres/conferencias/:conferencia')
+  @HttpCode(204)
+  async removerConferencia(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('conferencia', new ParseUUIDPipe()) conferencia: string) {
+    await this.q(req, (tx) => sql`select priv.remover_conferencia_concorrente(${empresa}::uuid, ${conferencia}::uuid)`.execute(tx));
   }
 
   @Permissao('juridico', 'aprovar_peca')

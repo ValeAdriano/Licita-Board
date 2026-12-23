@@ -73,4 +73,7 @@ Fila que o orquestrador consome ([`orquestracao.md`](orquestracao.md)). **Só o 
 | Q-59 | 2 | 09 | Modo sessão com alerta da intenção de recurso (spec 09 §6) | db + worker + api + web | A | integrado | Integrado em 2026-12-23 (Claude Code): migration `20261223120000`; ⚖️ prazo "imediato" não validado |
 | Q-60 | 2 | 06 | Reanálise automática quando o edital é retificado | db + worker + api + web | A | integrado | Integrado em 2026-12-23 (Claude Code): migration `20261223130000`; IA não é chamada sozinha |
 | Q-61 | 2 | 04 | Telas da amostra de cobertura e da causa dos não encontrados | api + worker + web | A | integrado | Integrado em 2026-12-23 (Claude Code), sem migration; CA-15 depende dos 50 editais reais |
+| Q-62 | 2 | 08 | Checklist de habilitação do edital na validação da proposta (8.5) | db + worker + web | A | integrado | Integrado em 2026-12-23 (Claude Code): migration `20261223140000` |
+| Q-63 | 2 | 08 | Declarações do edital (8.4): preenchimento, aprovação e documento com hash | db + worker + api + web | A | integrado | Integrado em 2026-12-23 (Claude Code): migration `20261223150000`; sem texto-padrão (⚖️); papel timbrado depende do modelo real |
+| Q-64 | 2 | 10 | Habilitação da concorrente: documentos na data da sessão e números contra o limite do edital (10.4) | db + worker + api + web | A | integrado | Integrado em 2026-12-23 (Claude Code): migration `20261223170000`; sem fórmula de índice (⚖️🧾); matriz técnica do produto dela fica de fora |
 

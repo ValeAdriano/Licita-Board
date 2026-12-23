@@ -3,6 +3,8 @@
 import json
 import os
 import uuid
+from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -12,7 +14,10 @@ from tests.test_minuta_ia import IAFalsa, pedido  # noqa: F401
 from tests.test_peca import HOJE, cena  # noqa: F401
 from worker.minuta_ia import minutar
 from worker.parecer import analisar, conferir
+from worker.pesquisa.arquivos import _refazer_analises
+from worker.rules.checklist_documental import Exigencia
 from worker.rules.citacoes import Entrada
+from worker.rules.concorrente import AVISO_ME_EPP, documento, numero
 from worker.rules.parecer import Achado, bloqueia, validar
 
 BASE = [Entrada("lei", "14.133/2021", None, "art. 67")]
@@ -71,6 +76,39 @@ def test_recorrer_sem_achado_solido_bloqueia_e_sem_recomendacao_so_avisa() -> No
     assert "sem_classificacao" in _codigos([Achado("3", "manual", "Sem classificar")], None)
     assert "edital_nao_conferido" in _codigos(
         [Achado("4", "manual", "x", "fraca", None, None, None, False, "cláusula 9.9", False)], None
+    )
+
+
+SESSAO = date(2026, 12, 10)
+
+
+def test_documento_da_concorrente_vale_na_data_da_sessao_e_na_duvida_nao_acusa() -> None:
+    cnd = Exigencia("cnd_federal", regularidade_fiscal=True)
+    assert documento(cnd, True, date(2026, 12, 10), False, SESSAO) == ("valido", None)
+    assert documento(cnd, True, date(2026, 12, 9), False, SESSAO) == ("vencido", AVISO_ME_EPP)
+    assert documento(cnd, False, None, False, SESSAO) == ("ausente", AVISO_ME_EPP)
+    assert documento(cnd, True, None, False, SESSAO)[0] == "depende_conferencia"
+    assert documento(cnd, True, date(2020, 1, 1), False, None)[0] == "depende_conferencia"
+    contrato = Exigencia("contrato_social")
+    assert documento(contrato, True, None, True, None) == ("valido", None)
+    assert documento(contrato, False, None, False, None) == ("ausente", None)
+    manual = Exigencia("balanco", conferencia_manual=True)
+    assert documento(manual, True, None, True, SESSAO)[0] == "depende_conferencia"
+
+
+def test_numero_da_concorrente_compara_sem_arredondar() -> None:
+    um = Decimal(1)
+    assert numero(Decimal("99996"), Decimal("100000"), um) == ("nao_atende", Decimal("0.9999"))
+    assert numero(Decimal("150000.50"), Decimal("150000.50"), um) == ("atende", Decimal("1.0000"))
+    assert numero(Decimal(10), um, Decimal(25)) == ("nao_atende", Decimal("10.0000"))
+    assert numero(Decimal(10), Decimal(0), um) == ("depende_conferencia", None)
+    assert numero(Decimal(-1), um, Decimal(0)) == ("nao_atende", Decimal("-1.0000"))
+    # máximo (endividamento): igual atende; o que passa por pouco não, e a tela mostra que passou
+    meio = Decimal("0.5")
+    assert numero(Decimal(50), Decimal(100), meio, maximo=True) == ("atende", Decimal("0.5000"))
+    assert numero(Decimal("50001"), Decimal("100000"), meio, maximo=True) == (
+        "nao_atende",
+        Decimal("0.5001"),
     )
 
 
@@ -205,3 +243,48 @@ def test_minuta_do_recurso_so_leva_achados_fortes_ou_moderados(par: Any) -> None
         and "Certidão vencida na sessão" in usuario
         and "Detalhe irrelevante" not in usuario
     )
+
+
+@pytestmark_db
+def test_conferir_grava_a_habilitacao_da_concorrente(par: Any) -> None:
+    ac = _admin("select acompanhamento_id from priv.pecas where id = %s", par["peca"])[0][0]
+    _admin(
+        "update priv.acompanhamentos set data_abertura = '2026-12-11T01:00:00Z', abertura_confirmada = true where id = %s",
+        ac,
+    )  # 22h do dia 10 em Brasília
+    ex = _admin("insert into priv.checklist_exigencias (empresa_id, acompanhamento_id, tipo_id, regularidade_fiscal) select %s, %s, id, true from pub.tipos_documento where slug = 'cnd_federal' returning id", par["emp"], ac)[0][0]  # fmt: skip
+    try:
+        _admin("insert into priv.parecer_conferencias (empresa_id, parecer_id, exigencia_id, apresentado, validade, sem_vencimento) values (%s, %s, %s, true, '2026-12-09', false)", par["emp"], par["rid"], ex)  # fmt: skip
+        _admin("insert into priv.parecer_conferencias (empresa_id, parecer_id, rotulo, numerador, denominador, sentido, limite) values (%s, %s, 'Liquidez geral', 90, 100, 'minimo', 1)", par["emp"], par["rid"])  # fmt: skip
+        assert conferir(par["conn"], par["rid"], par["emp"]) is not None
+        assert _admin("select situacao, apurado, sessao, aviso is not null from priv.parecer_conferencias order by rotulo nulls first") == [
+            ("vencido", None, SESSAO, True),
+            ("nao_atende", Decimal("0.9000"), SESSAO, False),
+        ]  # fmt: skip
+        for duvida in ("abertura_confirmada = false", "abertura_confirmada = true, abertura_reconfirmar = true"):  # fmt: skip
+            _admin(f"update priv.acompanhamentos set {duvida} where id = %s", ac)
+            conferir(par["conn"], par["rid"], par["emp"])
+            assert _admin("select situacao, sessao from priv.parecer_conferencias where exigencia_id is not null") == [("depende_conferencia", None)]  # fmt: skip
+    finally:
+        _admin("delete from priv.parecer_conferencias")
+        _admin("delete from priv.checklist_exigencias where id = %s", ex)
+
+
+@pytestmark_db
+def test_arquivo_bloqueado_depois_reconfere_o_parecer_que_o_cita(par: Any) -> None:
+    jobs = "select count(*) from ops.jobs where tipo = 'validar_parecer' and payload->>'parecer_id' = %s"
+    try:
+        _refazer_analises(par["conn"], par["ed"], "a")
+        par["conn"].commit()
+        assert _admin(jobs, par["rid"]) == [(0,)]  # nada do edital é citado
+        _admin("insert into priv.parecer_achados (empresa_id, parecer_id, origem, tipo, descricao, citacao_edital) values (%s, %s, 'manual', 'certidao', 'Certidão vencida', 'certidões devem estar válidas')", par["emp"], par["rid"])  # fmt: skip
+        conferir(par["conn"], par["rid"], par["emp"])
+        assert _ach(par)[0][3] is True
+        _admin("update pub.edital_arquivos set status_arquivo = 'bloqueado' where edital_id = %s", par["ed"])  # fmt: skip
+        _refazer_analises(par["conn"], par["ed"], "b")
+        par["conn"].commit()
+        assert _admin(jobs, par["rid"]) == [(1,)]
+        conferir(par["conn"], par["rid"], par["emp"])
+        assert _ach(par)[0][3] is False
+    finally:
+        _admin("delete from ops.jobs where tipo = 'validar_parecer'")

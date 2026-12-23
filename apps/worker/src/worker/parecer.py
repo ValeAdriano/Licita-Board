@@ -16,6 +16,9 @@ from worker.extracao import Cliente
 from worker.llm.analise_vencedora import SISTEMA, VERSAO_PROMPT, interpretar, montar_usuario
 from worker.llm.extracao_requisitos import ErroLLM
 from worker.peca import _base
+from worker.rules import concorrente
+from worker.rules.alertas import FUSO
+from worker.rules.checklist_documental import Exigencia
 from worker.rules.evidencia import contem, pagina_da_citacao
 from worker.rules.parecer import Achado, bloqueia, validar
 
@@ -39,7 +42,7 @@ def _parecer(
 ) -> dict[str, Any] | None:
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
-            "select r.*, a.edital_id, i.descricao as item from priv.pareceres_recursais r join priv.participacoes p on p.id = r.participacao_id "
+            "select r.*, a.edital_id, a.data_abertura, a.abertura_confirmada, a.abertura_reconfirmar, i.descricao as item from priv.pareceres_recursais r join priv.participacoes p on p.id = r.participacao_id "
             "join priv.acompanhamentos a on a.id = p.acompanhamento_id left join pub.edital_itens i on i.id = p.item_id where r.id = %s",
             (parecer_id,),
         )
@@ -49,6 +52,45 @@ def _parecer(
     return r
 
 
+def _conferir_concorrente(conn: psycopg.Connection[Any], r: dict[str, Any]) -> None:
+    """Habilitação e números da concorrente (10.4): grava a situação de cada linha, na data da sessão."""
+    # data ainda não confirmada, ou posta em dúvida por retificação, não serve para dizer que o documento dela venceu
+    confirmada = (
+        r["data_abertura"] is not None
+        and r["abertura_confirmada"]
+        and not r["abertura_reconfirmar"]
+    )
+    sessao = r["data_abertura"].astimezone(FUSO).date() if confirmada else None
+    # mesma ordem de travas da API (parecer, depois a linha), para não haver deadlock
+    conn.execute("select 1 from priv.pareceres_recursais where id = %s for update", (r["id"],))
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "select c.*, t.slug, e.conferencia_manual, e.regularidade_fiscal from priv.parecer_conferencias c "
+            "left join priv.checklist_exigencias e on e.id = c.exigencia_id left join pub.tipos_documento t on t.id = e.tipo_id "
+            "where c.parecer_id = %s and c.empresa_id = %s for update of c",
+            (r["id"], r["empresa_id"]),
+        )
+        linhas = cur.fetchall()
+    for c in linhas:
+        situacao: str
+        aviso, apurado = None, None
+        if c["exigencia_id"]:
+            exigencia = Exigencia(
+                c["slug"], True, c["conferencia_manual"], c["regularidade_fiscal"]
+            )
+            situacao, aviso = concorrente.documento(
+                exigencia, c["apresentado"], c["validade"], c["sem_vencimento"], sessao
+            )
+        else:
+            situacao, apurado = concorrente.numero(
+                c["numerador"], c["denominador"], c["limite"], maximo=c["sentido"] == "maximo"
+            )
+        conn.execute(
+            "update priv.parecer_conferencias set situacao = %s, apurado = %s, sessao = %s, aviso = %s where id = %s",
+            (str(situacao), apurado, sessao, aviso, c["id"]),
+        )
+
+
 def conferir(
     conn: psycopg.Connection[Any], parecer_id: str, empresa_job: Any = None
 ) -> bool | None:
@@ -56,6 +98,7 @@ def conferir(
     r = _parecer(conn, parecer_id, empresa_job)
     if r is None:
         return None
+    _conferir_concorrente(conn, r)
     paginas = _paginas(conn, r["edital_id"])
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(

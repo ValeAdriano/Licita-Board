@@ -63,6 +63,24 @@ describe('parecer recursal: fluxo e A x B', () => {
     expect([d.parecer.pecaId, d.parecer.recomendacao, d.achados[0]?.classificacao]).toEqual([peca, 'recorrer', 'forte']);
   });
 
+  it('habilitação da concorrente: a pessoa informa, a API não conclui nada; validação e permissão', async () => {
+    const b0 = `/empresas/${empA}/juridico/pareceres`;
+    const exigencia = (await admin.query<{ id: string }>(`insert into priv.checklist_exigencias (empresa_id, acompanhamento_id, tipo_id) select $1, $2, id from pub.tipos_documento where slug = 'cndt' returning id`, [empA, acomp])).rows[0]?.id ?? '';
+    const doc = { apresentado: true, validade: '2026-12-09', semVencimento: false, prova: 'Habilitação, p. 14' };
+    await http().put(`${b0}/${parecer}/exigencias/${exigencia}`).set(bearer(leitor)).send(doc).expect(404); // só visualizar
+    await http().put(`${b0}/${parecer}/exigencias/${exigencia}`).set(bearer(redator)).send({ ...doc, apresentado: false }).expect(400); // sem documento não há validade
+    await http().put(`${b0}/${parecer}/exigencias/${exigencia}`).set(bearer(redator)).send(doc).expect(204);
+    const num = { rotulo: 'Liquidez geral', numerador: '90', denominador: '100.5000', sentido: 'minimo', limite: '1' };
+    await http().post(`${b0}/${parecer}/numeros`).set(bearer(redator)).send({ ...num, numerador: 90 }).expect(400); // número só como texto decimal
+    const id = ((await http().post(`${b0}/${parecer}/numeros`).set(bearer(redator)).send(num).expect(201)).body as { id: string }).id;
+    await http().put(`${b0}/${parecer}/numeros/${id}`).set(bearer(redator)).send({ ...num, sentido: 'maximo', prova: 'Balanço, p. 3' }).expect(204);
+    const d = (await http().get(`${b0}/participacao/${part}`).set(bearer(leitor)).expect(200)).body as { exigencias: Record<string, unknown>[]; numeros: Record<string, unknown>[] };
+    expect(d.exigencias).toEqual([{ exigenciaId: exigencia, nome: expect.any(String) as string, pasta: 'fiscal_trabalhista', conferenciaId: expect.any(String) as string, ...doc, situacao: null, sessao: null, aviso: null }]);
+    expect(d.numeros).toEqual([{ id, rotulo: 'Liquidez geral', numerador: '90', denominador: '100.5', sentido: 'maximo', limite: '1', apurado: null, prova: 'Balanço, p. 3', situacao: null }]);
+    await http().delete(`${b0}/conferencias/${id}`).set(bearer(leitor)).expect(404);
+    await http().delete(`${b0}/conferencias/${id}`).set(bearer(redator)).expect(204);
+  });
+
   it('análise da vencedora pela IA: só enfileira, limite diário, remover achado; A x B', async () => {
     const b0 = `/empresas/${empA}/juridico/pareceres`;
     await http().post(`${b0}/${parecer}/analisar`).set(bearer(leitor)).expect(404);
@@ -104,7 +122,7 @@ describe('parecer recursal: fluxo e A x B', () => {
     expect((await admin.query<{ n: string }>(`select count(*) n from priv.pareceres_recursais where empresa_id = $1`, [empB])).rows[0]?.n).toBe('0');
   });
   for (const sentido of ['A → B', 'B → A']) {
-    it(`isolamento por endpoint: pareceres ${sentido}, nove rotas sem efeitos`, async () => {
+    it(`isolamento por endpoint: pareceres ${sentido}, todas as rotas sem efeitos`, async () => {
       // Empresas, usuários e edital exclusivos deste caso: nenhuma dependência da ordem das suítes.
       const empresa = await criarEmpresa(`Parecer dona ${sentido}`);
       const outra = await criarEmpresa(`Parecer invasora ${sentido}`);
@@ -122,11 +140,17 @@ describe('parecer recursal: fluxo e A x B', () => {
       const dados = { tipo: 'outro', descricao: 'Achado fictício da matriz', prova: 'Prova fictícia', classificacao: 'moderada' };
       const achado = ((await http().post(`${raiz}/${id}/achados`).set(bearer(token)).send(dados).expect(201)).body as { id: string }).id;
       await http().put(`${raiz}/${id}/recomendacao`).set(bearer(token)).send({ recomendacao: 'recorrer', justificativa: 'Justificativa fictícia suficiente' }).expect(204);
+      const exigencia = (await admin.query<{ id: string }>(`insert into priv.checklist_exigencias (empresa_id, acompanhamento_id, tipo_id) select $1, $2, id from pub.tipos_documento where slug = 'cndt' returning id`, [empresa, ac])).rows[0]?.id ?? '';
+      const documento = { apresentado: false, validade: null, semVencimento: false };
+      const num = { rotulo: 'Liquidez geral', numerador: '1', denominador: '1', sentido: 'minimo', limite: '1' };
+      await http().put(`${raiz}/${id}/exigencias/${exigencia}`).set(bearer(token)).send(documento).expect(204);
+      const numero = ((await http().post(`${raiz}/${id}/numeros`).set(bearer(token)).send(num).expect(201)).body as { id: string }).id;
       // Simula a conferência do worker, permitindo abrir recurso se houvesse falha de isolamento.
       await admin.query(`update priv.pareceres_recursais set validacao = '[]', validada_em = now(), bloqueado = false where id = $1`, [id]);
       const snapshot = async () => (await admin.query<Record<string, unknown>>(`select
         (select jsonb_agg(p order by p.id) from priv.pareceres_recursais p where empresa_id in ($1, $2)) pareceres,
         (select jsonb_agg(a order by a.id) from priv.parecer_achados a where empresa_id in ($1, $2)) achados,
+        (select jsonb_agg(c order by c.id) from priv.parecer_conferencias c where empresa_id in ($1, $2)) conferencias,
         (select jsonb_agg(p order by p.id) from priv.pecas p where empresa_id in ($1, $2)) pecas,
         (select jsonb_agg(j order by j.id) from ops.jobs j where empresa_id in ($1, $2) and tipo in ('validar_parecer', 'analisar_vencedora')) jobs`, [empresa, outra])).rows;
       const antes = await snapshot();
@@ -143,6 +167,10 @@ describe('parecer recursal: fluxo e A x B', () => {
           { metodo: 'post', path: `/${id}/achados`, vazio: `/${ausente}/achados`, corpo: dados },
           { metodo: 'put', path: `/${id}/achados/${achado}`, vazio: `/${ausente}/achados/${ausente}`, corpo: dados },
           { metodo: 'delete', path: `/achados/${achado}`, vazio: `/achados/${ausente}`, corpo: {} },
+          { metodo: 'put', path: `/${id}/exigencias/${exigencia}`, vazio: `/${ausente}/exigencias/${ausente}`, corpo: documento },
+          { metodo: 'post', path: `/${id}/numeros`, vazio: `/${ausente}/numeros`, corpo: num },
+          { metodo: 'put', path: `/${id}/numeros/${numero}`, vazio: `/${ausente}/numeros/${ausente}`, corpo: num },
+          { metodo: 'delete', path: `/conferencias/${numero}`, vazio: `/conferencias/${ausente}`, corpo: {} },
           { metodo: 'put', path: `/${id}/recomendacao`, vazio: `/${ausente}/recomendacao`, corpo: { recomendacao: 'nao_recorrer', justificativa: 'Tentativa fictícia de alteração' } },
           { metodo: 'post', path: `/${id}/recurso`, vazio: `/${ausente}/recurso`, corpo: {} },
         ] as const;
@@ -155,7 +183,7 @@ describe('parecer recursal: fluxo e A x B', () => {
           expect(await snapshot(), caso.path).toEqual(antes);
         }
       }
-    });
+    }, 20_000); // 12 rotas x 2 empresas x 2 pedidos, com foto do banco entre eles
   }
 
 });
