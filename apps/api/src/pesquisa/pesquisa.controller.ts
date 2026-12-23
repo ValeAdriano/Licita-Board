@@ -41,6 +41,10 @@ const amostraSchema = z.object({
   }).strict()).min(1).max(500),
 }).strict();
 const apuracaoSchema = z.object({ mes: dia.refine((d) => d.endsWith('-01')) }).strict();
+const causaSchema = z.object({
+  causa: z.enum(['fonte_nao_coberta', 'filtro_uf_modalidade', 'falha_conector', 'janela_de_data', 'nao_publicado_no_pncp', 'outra']),
+  detalhe: z.string().trim().max(500).nullable().optional(),
+}).strict();
 const buscaSchema = z.object({ q: z.string().trim().min(2).max(120) }).strict();
 
 // Pesquisa de editais (spec fase-04): dado público de licitações (pub, lido por quem tem editais/visualizar em
@@ -270,12 +274,40 @@ export class PesquisaController {
                (select count(*)::int from pub.edital_arquivos where status_extracao in ('ok', 'ocr', 'parcial')) as "arquivosProcessados",
                (select count(*)::int from pub.trechos) as trechos`.execute(tx)).rows[0];
       const cobertura = (await sql`
-        select a.mes_referencia::text as mes, count(*)::int as total,
+        select a.mes_referencia::text as mes, count(*)::int as total, count(r.encontrado)::int as apurados,
                count(*) filter (where r.encontrado)::int as encontrados
           from ops.amostra_cobertura a
           left join lateral (select encontrado from ops.cobertura_resultados x where x.amostra_id = a.id order by x.apurado_em desc limit 1) r on true
          group by a.mes_referencia order by a.mes_referencia desc limit 12`.execute(tx)).rows;
       return { fontes, execucoes, totais, cobertura, amostraMedida: cobertura.length > 0 };
+    });
+  }
+
+  // Amostra do mês com a última apuração de cada edital (sem `mes`, o mais recente). Só SUPERADMIN.
+  @Get('plataforma/pesquisa/amostra')
+  amostra(@Req() req: RequisicaoVV, @Query() consulta: unknown) {
+    const f = validar(apuracaoSchema.partial(), consulta);
+    return this.soSuperadmin(req, async (tx) => {
+      const meses = (await sql<{ mes: string }>`select distinct mes_referencia::text as mes from ops.amostra_cobertura order by 1 desc`.execute(tx)).rows.map((m) => m.mes);
+      const mes = f.mes ?? meses[0] ?? null;
+      const itens = (await sql`
+        select a.id, a.referencia, a.uf, a.orgao_nome as "orgaoNome", a.data_publicacao::text as "dataPublicacao",
+               r.id as "resultadoId", r.encontrado, r.apurado_em as "apuradoEm", r.edital_id as "editalId", r.causa, r.causa_detalhe as "causaDetalhe"
+          from ops.amostra_cobertura a
+          left join lateral (select * from ops.cobertura_resultados x where x.amostra_id = a.id order by x.apurado_em desc, x.id desc limit 1) r on true
+         where a.mes_referencia = ${mes}::date order by a.orgao_nome nulls last, a.referencia limit 2000`.execute(tx)).rows;
+      return { meses: mes && !meses.includes(mes) ? [mes, ...meses] : meses, mes, itens };
+    });
+  }
+
+  // Por que um edital da amostra não foi encontrado: quem classifica é uma pessoa.
+  @Post('plataforma/pesquisa/cobertura/resultados/:id/causa')
+  @HttpCode(204)
+  async classificarCausa(@Req() req: RequisicaoVV, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
+    const d = validar(causaSchema, corpo);
+    await this.soSuperadmin(req, async (tx) => {
+      const r = await sql`update ops.cobertura_resultados set causa = ${d.causa}, causa_detalhe = ${d.detalhe || null} where id = ${id}::uuid and not encontrado`.execute(tx);
+      if (!r.numAffectedRows) throw new NotFoundException();
     });
   }
 
@@ -285,12 +317,14 @@ export class PesquisaController {
   cadastrarAmostra(@Req() req: RequisicaoVV, @Body() corpo: unknown) {
     const d = validar(amostraSchema, corpo);
     return this.soSuperadmin(req, async (tx) => {
+      let cadastrados = 0;
       for (const i of d.itens) {
-        await sql`insert into ops.amostra_cobertura (referencia, uf, orgao_nome, objeto_resumo, data_publicacao, levantado_por, mes_referencia)
+        const r = await sql`insert into ops.amostra_cobertura (referencia, uf, orgao_nome, objeto_resumo, data_publicacao, levantado_por, mes_referencia)
           values (${i.referencia}, ${i.uf}, ${i.orgaoNome ?? null}, ${i.objetoResumo ?? null}, ${i.dataPublicacao ?? null}::date, ${i.levantadoPor ?? null}, ${d.mes}::date)
           on conflict (mes_referencia, referencia) do nothing`.execute(tx);
+        cadastrados += Number(r.numAffectedRows ?? 0);
       }
-      return { cadastrados: d.itens.length };
+      return { cadastrados, repetidos: d.itens.length - cadastrados };
     });
   }
 

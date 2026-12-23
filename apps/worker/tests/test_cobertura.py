@@ -54,6 +54,15 @@ def test_apura_encontrados_e_lista_os_que_faltam_sem_inventar_causa(conn: Any) -
         None,
     )  # causa fica para uma pessoa classificar
     assert r["22222222000191-1-000001/2026"] == (False, "fonte_nao_coberta")  # SP não é coberta
+    _admin(
+        "update ops.cobertura_resultados set causa = 'falha_conector', causa_detalhe = 'timeout no dia' "
+        "where causa is null and not encontrado"
+    )
+    apurar(conn, mes)  # apurar de novo não apaga a classificação da pessoa
+    ultimas = _admin(
+        "select distinct on (amostra_id) causa, causa_detalhe from ops.cobertura_resultados where not encontrado order by amostra_id, apurado_em desc, id desc"
+    )
+    assert sorted(ultimas) == [("falha_conector", "timeout no dia"), ("fonte_nao_coberta", None)]
     _admin("delete from ops.cobertura_resultados")
     _admin("delete from ops.amostra_cobertura")
     assert _n("select count(*) from ops.amostra_cobertura") == 0

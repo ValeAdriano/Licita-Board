@@ -46,13 +46,23 @@ def apurar(conn: psycopg.Connection[Any], mes: date) -> dict[str, int]:
             with conn.cursor() as cur:
                 cur.execute("select id from pub.editais where id_externo = %s", (controle,))
                 edital = cur.fetchone()
-        causa = None
+        causa, detalhe = None, None
         if edital is None and ufs and a["uf"] not in ufs:
             causa = "fonte_nao_coberta"  # a única causa que o código sabe afirmar sozinho
+        elif edital is None:
+            # Apurar de novo mantém o que uma pessoa já classificou; a causa automática antiga
+            # (sem detalhe) não.
+            anterior = conn.execute(
+                "select causa, causa_detalhe from ops.cobertura_resultados "
+                "where amostra_id = %s order by apurado_em desc, id desc limit 1",
+                (a["id"],),
+            ).fetchone()
+            if anterior and anterior != ("fonte_nao_coberta", None):
+                causa, detalhe = anterior
         conn.execute(
-            "insert into ops.cobertura_resultados (amostra_id, encontrado, edital_id, causa) "
-            "values (%s, %s, %s, %s)",
-            (a["id"], edital is not None, edital[0] if edital else None, causa),
+            "insert into ops.cobertura_resultados "
+            "(amostra_id, encontrado, edital_id, causa, causa_detalhe) values (%s, %s, %s, %s, %s)",
+            (a["id"], edital is not None, edital[0] if edital else None, causa, detalhe),
         )
         achados += edital is not None
     conn.commit()

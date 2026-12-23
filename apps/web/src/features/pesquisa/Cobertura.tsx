@@ -1,5 +1,7 @@
+import { Link } from 'react-router'
 import { Aviso, Etiqueta } from '../../ui'
 import { useGet } from '../acesso/useGet'
+import { META, nomeMes, percentual } from './amostra'
 import { quando } from './formato'
 import { PorPlataforma } from './PorPlataforma'
 
@@ -8,7 +10,7 @@ interface Exec { id: string; fonte: string; tipo: string; status: string; agenda
 interface Painel {
   fontes: Fonte[]; execucoes: Exec[]; amostraMedida: boolean
   totais: { editais: number; itens: number; arquivos: number; arquivosLiberados: number; arquivosPendentes: number; arquivosComProblema: number; arquivosProcessados: number; trechos: number }
-  cobertura: { mes: string; total: number; encontrados: number }[]
+  cobertura: { mes: string; total: number; apurados: number; encontrados: number }[]
 }
 const STATUS: Record<string, string> = { ok: 'OK', degradada: 'Degradada', indisponivel: 'Indisponível', desativada: 'Desligada', perdida: 'Perdida', falhou: 'Falhou', parcial: 'Parcial', agendada: 'Agendada', executando: 'Executando' }
 
@@ -53,15 +55,18 @@ export function Cobertura() {
         {card('Anexos com texto', totais.arquivosProcessados)}
         {card('Trechos de texto', totais.trechos)}
       </div>
-      <h2>Cobertura contra a amostra de referência</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2>Cobertura contra a amostra de referência</h2>
+        <Link className="rounded-xs text-sm font-semibold text-brand-secondary outline-focus-ring hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" to="/plataforma/cobertura/amostra">Abrir a amostra e as causas</Link>
+      </div>
       {cobertura.length === 0 ? (
         <Aviso tipo="info" texto="Não medida: ainda não há amostra de editais cadastrada (meta ≥ 95%). Nada aqui indica 100%." />
       ) : (
         <div className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl bg-primary shadow-xs ring-1 ring-secondary">
           {cobertura.map((c) => (
             <div key={c.mes} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left">
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]"><strong>{c.mes.slice(0, 7)}</strong><span className="legenda">{c.encontrados} de {c.total} encontrados</span></span>
-              <Etiqueta cor={c.encontrados * 100 >= c.total * 95 ? 'cinza' : 'aviso'}>{c.total ? Math.floor((c.encontrados * 1000) / c.total) / 10 : 0}%</Etiqueta>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]"><strong>{nomeMes(c.mes)}</strong><span className="text-sm text-tertiary">{c.apurados ? `${c.encontrados} de ${c.apurados} encontrados` : `${c.total} na amostra, ainda sem apuração`}</span></span>
+              <Etiqueta cor={c.apurados && c.encontrados * 100 >= c.apurados * META ? 'cinza' : 'aviso'}>{c.apurados ? `${percentual(c.encontrados, c.apurados)}%` : 'Não medida'}</Etiqueta>
             </div>
           ))}
         </div>

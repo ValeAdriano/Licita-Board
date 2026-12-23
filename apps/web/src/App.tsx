@@ -3,6 +3,7 @@ import { useSessao, type Fase } from './auth/sessao'
 import { AMBIENTE, CADASTRO_ABERTO } from './config'
 import Acompanhamento from './pages/Acompanhamento'
 import Agenda from './pages/Agenda'
+import AmostraCobertura from './pages/AmostraCobertura'
 import Analise from './pages/Analise'
 import Contrato from './pages/Contrato'
 import Contratos from './pages/Contratos'
@@ -91,6 +92,7 @@ export function Rotas() {
             <Route path="qualidade" element={<Qualidade />} />
             <Route path="auditoria" element={<Auditoria />} />
             <Route path="plataforma" element={<Plataforma />} />
+            <Route path="plataforma/cobertura/amostra" element={<AmostraCobertura />} />
             <Route path="conta" element={<Conta />} />
           </Route>
         ) : null}

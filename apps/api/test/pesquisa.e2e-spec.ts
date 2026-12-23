@@ -177,6 +177,30 @@ describe('A x B: documentos, atestados e pesquisa de editais', () => {
     expect(Array.isArray(dist)).toBe(true);
     const painel = (await http().get('/plataforma/pesquisa/cobertura').set(bearer(sup)).expect(200)).body as { amostraMedida: boolean };
     expect(painel.amostraMedida).toBe(false); // sem amostra: "não medida", nunca 100%
+    await http().get('/plataforma/pesquisa/amostra').set(bearer(a)).expect(403);
+    expect((await http().get('/plataforma/pesquisa/amostra').set(bearer(sup)).expect(200)).body).toEqual({ meses: [], mes: null, itens: [] });
+    try {
+      const lote = { mes: '2026-11-01', itens: [{ referencia: '11222333000181-1-000001/2026', uf: 'PR', orgaoNome: 'Órgão X' }, { referencia: '11222333000181-1-000002/2026', uf: 'SC' }] };
+      expect((await http().post('/plataforma/pesquisa/amostra').set(bearer(sup)).send(lote).expect(201)).body).toEqual({ cadastrados: 2, repetidos: 0 });
+      expect((await http().post('/plataforma/pesquisa/amostra').set(bearer(sup)).send(lote).expect(201)).body).toEqual({ cadastrados: 0, repetidos: 2 });
+      type Item = { id: string; resultadoId: string | null; encontrado: boolean | null; causa: string | null; causaDetalhe: string | null };
+      const ler = async () => (await http().get('/plataforma/pesquisa/amostra?mes=2026-11-01').set(bearer(sup)).expect(200)).body as { mes: string; itens: Item[] };
+      const [x, y] = (await ler()).itens;
+      expect(x).toMatchObject({ resultadoId: null, encontrado: null });
+      await admin.query('insert into ops.cobertura_resultados (amostra_id, encontrado) values ($1, false), ($2, true)', [x?.id, y?.id]);
+      const [faltou, achou] = (await ler()).itens;
+      const causa = (id: string | null | undefined) => `/plataforma/pesquisa/cobertura/resultados/${id ?? ''}/causa`;
+      await http().post(causa(faltou?.resultadoId)).set(bearer(a)).send({ causa: 'outra' }).expect(403);
+      await http().post(causa(faltou?.resultadoId)).set(bearer(sup)).send({ causa: 'inventada' }).expect(400);
+      await http().post(causa(achou?.resultadoId)).set(bearer(sup)).send({ causa: 'outra' }).expect(404); // encontrado não tem causa
+      await http().post(causa(faltou?.resultadoId)).set(bearer(sup)).send({ causa: 'falha_conector', detalhe: 'timeout' }).expect(204);
+      expect((await ler()).itens[0]).toMatchObject({ encontrado: false, causa: 'falha_conector', causaDetalhe: 'timeout' });
+      const comAmostra = (await http().get('/plataforma/pesquisa/cobertura').set(bearer(sup)).expect(200)).body as { cobertura: unknown[] };
+      expect(comAmostra.cobertura).toEqual([{ mes: '2026-11-01', total: 2, apurados: 2, encontrados: 1 }]);
+    } finally {
+      await admin.query('delete from ops.cobertura_resultados');
+      await admin.query('delete from ops.amostra_cobertura');
+    }
     await http().get('/pesquisa/estado').set(bearer(a)).expect(200);
     await http().get('/pesquisa/estado').set(bearer(semEditais)).expect(403);
   });
