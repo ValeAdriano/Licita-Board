@@ -82,6 +82,13 @@ def test_avisa_as_abas_que_nao_foram_lidas() -> None:
     assert (p.aba, p.abas_ignoradas) == ("Agenda", ["2025"])
 
 
+def test_aba_ignorada_grande_nao_recusa_o_arquivo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pa, "MAX_LINHAS", 2)
+    antiga = [CAB, *[["Y", f"{n}/2025"] for n in range(1, 60)]]
+    p = pa.ler_planilha(_xlsx(CAB, ["X", "1/2026"], abas={"2025": antiga}))
+    assert (len(p.linhas), p.abas_ignoradas) == (1, ["2025"])
+
+
 def test_recusa_planilha_hostil_com_motivo(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(pa.PlanilhaRecusada, match="abrir"):
         pa.ler_planilha(b"nao e zip")

@@ -1,5 +1,6 @@
 """Regras da importação da planilha da agenda (Fase 05, RF-05.13). Dados fictícios."""
 
+import time
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -7,6 +8,7 @@ import pytest
 
 from worker.rules.alertas import FUSO
 from worker.rules.planilha_agenda import (
+    _BR,
     Avaliacao,
     Edital,
     Linha,
@@ -77,8 +79,18 @@ def test_data_sem_hora_nao_inventa_meia_noite() -> None:
         date(2026, 12, 20),
         datetime(2026, 12, 20, 10, 0, tzinfo=FUSO),
     )
-    for ruim in ("31/02/2026", "amanhã", "12/2026", "20/12/2026 25:00"):
+    for ruim in (
+        "31/02/2026",
+        "amanhã",
+        "12/2026",
+        "20/12/2026 25:00",
+        "20/12/2026" + " " * 50 + "x",
+    ):
         assert ler_data(ruim) is None
+    # sem o corte de tamanho a expressão também não pode explodir com espaços
+    inicio = time.monotonic()
+    assert _BR.match("20/12/2026" + " " * 200_000 + "x") is None
+    assert time.monotonic() - inicio < 1
 
 
 @pytest.mark.parametrize(

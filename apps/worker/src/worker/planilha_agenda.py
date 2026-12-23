@@ -160,17 +160,29 @@ def ler_planilha(dados: bytes) -> Planilha:
         ]
         if len(abas) > MAX_ABAS:
             raise PlanilhaRecusada(f"planilha com mais de {MAX_ABAS} abas")
-        lidas = [(str(a.title)[:100], _ler_aba(a)) for a in abas]
+        primeira: tuple[str, tuple[list[str], list[tuple[int, list[str]]]]] | None = None
+        ignoradas: list[str] = []
+        for a in abas:
+            nome = str(a.title)[:100]
+            if primeira is not None:  # as outras só são citadas: não são guardadas nem têm limite
+                ignoradas += [nome] if _tem_linhas(a) else []
+            elif (lida := _ler_aba(a)) is not None:
+                primeira = (nome, lida)
         wb.close()
     except PlanilhaRecusada:
         raise
     except Exception as e:  # XML malformado, data impossível: a biblioteca lança tipos variados
         raise PlanilhaRecusada("não foi possível ler a planilha") from e
-    com_dados = [(nome, lida) for nome, lida in lidas if lida is not None]
-    if not com_dados:
+    if primeira is None:
         raise PlanilhaRecusada("nenhuma aba com cabeçalho e linhas foi encontrada")
-    nome, (colunas, linhas) = com_dados[0]
-    return Planilha(nome, colunas, linhas, [n for n, _ in com_dados[1:]])
+    return Planilha(primeira[0], *primeira[1], ignoradas)
+
+
+def _tem_linhas(ws: Any) -> bool:
+    """Duas linhas preenchidas bastam para citar a aba como não lida."""
+    ws.reset_dimensions()
+    cheias = (r for r in ws.iter_rows(max_col=MAX_COLUNAS, values_only=True) if any(r))
+    return next(cheias, None) is not None and next(cheias, None) is not None
 
 
 def _ler_aba(ws: Any) -> tuple[list[str], list[tuple[int, list[str]]]] | None:

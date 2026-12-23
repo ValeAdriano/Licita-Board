@@ -45,8 +45,9 @@ _PNCP = re.compile(r"^https://pncp\.gov\.br/app/editais/(\d{14})/(\d{4})/(\d{1,9
 _NUMERO_ANO = re.compile(r"(\d+)\s*[/-]\s*(\d{4})(?!\d)")
 _ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2})?)?$")
 _BR = re.compile(
-    r"^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?:\s*(?:-|às|as|,)?\s*(\d{1,2})[:hH](\d{2})?(?::\d{2})?\s*h?)?$"
+    r"^(\d{1,2})/(\d{1,2})/(\d{4}|\d{2})(?:\s*(?:(?:-|às|as|,)\s*)?(\d{1,2})[:hH](\d{2})?(?::\d{2})?\s*h?)?$"
 )
+MAX_DATA = 40
 MAX_NUMERO = 100  # texto maior não é número de edital, e a busca ficaria lenta
 # palavra que a planilha costuma trazer junto do número: 'Concorrência 12/2026' não é o 'Pregão 12/2026' do mesmo órgão
 MODALIDADES = (
@@ -127,6 +128,8 @@ def chave_numero(texto: str) -> tuple[str, int | None] | None:
 def ler_data(texto: str) -> tuple[date, datetime | None] | None:
     """(dia, instante em Brasília). Sem hora escrita, o instante é None: 00:00 seria um horário inventado."""
     t = texto.strip()
+    if len(t) > MAX_DATA:
+        return None
     if m := _ISO.match(t):
         a, me, d, h, mi = m.groups()
     elif m := _BR.match(t):
@@ -180,7 +183,7 @@ def interpretar(celulas: Sequence[str], mapa: Mapping[str, int]) -> Linha:
             else:
                 r.erros.append(f"CNPJ {nome} inválido")
     if v := bruto.get("numero_edital"):
-        if _ISO.match(v) or _BR.match(v):
+        if ler_data(v) is not None:
             r.erros.append("o número do edital virou data na planilha: corrija lá")
         else:
             r.numero = chave_numero(v)
