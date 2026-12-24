@@ -84,7 +84,7 @@ select throws_ok($$ select priv.piso_autorizado(tests.empresa_id('B'), (select i
 select tests.sair();
 insert into g select 'token', tests.step_up('usuario_a', 'preco_abaixo_minimo');
 select tests.autenticar_como('usuario_a');
-select throws_ok($$ select pg_temp.aprovar('A', 'alvo', 'Justificativa longa o bastante') $$, '22023', null, 'só o mínimo autorizado se aprova');
+select throws_ok($$ select pg_temp.aprovar('A', 'alvo', 'Justificativa longa o bastante') $$, '22023', null, 'o preço-alvo não se aprova');
 select throws_ok($$ select pg_temp.aprovar('A', 'min', 'Justificativa longa o bastante', (select id from g where nome = 'token'), 104) $$, '22023', null, 'não aprova um preço diferente do que viu');
 select throws_ok($$ select pg_temp.aprovar('A', 'min', 'curta', (select id from g where nome = 'token')) $$, '22023', null, 'abaixo do mínimo comercial exige justificativa');
 select throws_ok($$ select pg_temp.aprovar('A', 'min', 'Justificativa longa o bastante') $$, '42501', null, 'e reautenticação');

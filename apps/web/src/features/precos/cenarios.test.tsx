@@ -74,6 +74,16 @@ describe('cenários de preço', () => {
     await waitFor(() => expect(chamar).toHaveBeenCalledWith('POST', '/empresas/e1/precificacoes/p1/cenarios', { tipo: 'pos_negociacao', melhorOferta: null, observacao: null, origem: 'resultado' }))
   })
 
+  it('preço negociado abaixo do piso autorizado só é aprovado com justificativa', async () => {
+    api([{ ...CEN, id: 'c4', tipo: 'pos_negociacao', abaixoDoMinimo: false, abaixoDoAutorizado: true, aprovacaoDerrubada: false }])
+    const u = abrir()
+    const botao = await screen.findByRole('button', { name: 'Aprovar preço negociado' }) as HTMLButtonElement
+    expect(botao.disabled).toBe(true)
+    await u.type(screen.getByRole('textbox', { name: /Justificativa \(obrigatória: abaixo do mínimo autorizado/ }), 'Contrato estratégico')
+    await u.click(botao)
+    expect(chamar).toHaveBeenCalledWith('POST', '/empresas/e1/cenarios-preco/c4/aprovar', { precoUnit: '105.000000', justificativa: 'Contrato estratégico', stepUp: null })
+  })
+
   it('quem não vê custos vê só o piso aprovado', async () => {
     acesso.permissoes = new Set(['precos:visualizar'])
     api([CEN])

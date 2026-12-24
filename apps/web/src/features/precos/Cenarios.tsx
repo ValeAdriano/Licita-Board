@@ -20,7 +20,7 @@ const CENARIOS: { tipo: TipoCenario; nome: string; para: string }[] = [
   { tipo: 'inicial', nome: 'Preço inicial', para: 'O preço da proposta cadastrada. É preenchido quando o preço é aprovado.' },
   { tipo: 'alvo', nome: 'Preço-alvo', para: 'Onde a empresa quer fechar.' },
   { tipo: 'minimo_autorizado', nome: 'Mínimo autorizado', para: 'O limite de quem opera a disputa. Só vale depois de aprovado. O sistema não dá lances.' },
-  { tipo: 'pos_negociacao', nome: 'Após a negociação', para: 'O preço fechado com o órgão.' },
+  { tipo: 'pos_negociacao', nome: 'Após a negociação', para: 'O preço fechado com o órgão. Depois de aprovado, vale para a proposta final.' },
 ]
 
 // Cenários (spec 07 §9): os mesmos custos com outro preço unitário. Todos os números vêm calculados do worker.
@@ -32,7 +32,7 @@ export function Cenarios({ empresaId, p, cenarios, linhas, valorFinalResultado, 
   return (
     <section className="flex flex-col gap-4 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-6" aria-labelledby="h-cen">
       <h2 id="h-cen">Cenários de preço</h2>
-      <Legenda>Mesmos custos, outro preço por unidade. Mudar um custo recalcula os quatro e derruba a aprovação do mínimo autorizado.</Legenda>
+      <Legenda>Mesmos custos, outro preço por unidade. Mudar um custo recalcula os quatro e derruba a aprovação do mínimo autorizado e do preço negociado.</Legenda>
       {p.cenariosForaDeOrdem && pronto ? <Aviso tipo="atencao" texto="Cenários fora da ordem esperada: inicial, alvo e mínimo autorizado, do maior para o menor, e o negociado nunca abaixo do mínimo." /> : null}
       {linhas.some((l) => l.tipo === 'tributo' && !l.validadoEm) ? <Legenda>🧾 As margens usam tributos ainda não validados pelo contador.</Legenda> : null}
       <ul className="flex flex-col divide-y divide-secondary rounded-xl ring-1 ring-secondary">
@@ -48,7 +48,7 @@ export function Cenarios({ empresaId, p, cenarios, linhas, valorFinalResultado, 
                 {podeEditar && editando !== tipo ? <Botao variante="secundario" disabled={!pronto && !c} onClick={() => setEditando(tipo)} aria-label={`${c ? 'Mudar' : 'Informar'} ${nome.toLowerCase()}`}>{c ? 'Mudar' : 'Informar preço'}</Botao> : null}
               </div>
               {c ? <Numeros c={c} p={p} /> : <Legenda>{pronto ? 'Ainda não informado.' : 'Calcule o preço primeiro.'}</Legenda>}
-              {c && tipo === 'minimo_autorizado' ? <AprovarPiso empresaId={empresaId} c={c} podeAprovar={podeAprovar} aoMudar={aoMudar} /> : null}
+              {c && (tipo === 'minimo_autorizado' || tipo === 'pos_negociacao') ? <Aprovar key={c.id} empresaId={empresaId} c={c} podeAprovar={podeAprovar} aoMudar={aoMudar} /> : null}
               {editando === tipo ? (
                 <Formulario empresaId={empresaId} p={p} tipo={tipo} nome={nome} c={c} valorFinalResultado={tipo === 'pos_negociacao' ? valorFinalResultado : null} aoFechar={() => setEditando(null)} aoMudar={aoMudar} />
               ) : null}
@@ -132,10 +132,13 @@ function Formulario({ empresaId, p, tipo, nome, c, valorFinalResultado, aoFechar
   )
 }
 
-function AprovarPiso({ empresaId, c, podeAprovar, aoMudar }: { empresaId: string; c: Cenario; podeAprovar: boolean; aoMudar: () => void }) {
+// O piso da disputa e o preço negociado: abaixo da margem mínima ou do piso já aprovado, pede justificativa e reautenticação.
+function Aprovar({ empresaId, c, podeAprovar, aoMudar }: { empresaId: string; c: Cenario; podeAprovar: boolean; aoMudar: () => void }) {
   const [just, setJust] = useState('')
   const { enviando, erro, enviar } = useEnvio()
-  const reaut = useReautenticacao('preco_abaixo_minimo', 'Autorizar um mínimo abaixo da margem mínima é uma operação crítica. Confirme com o código do autenticador.', ['Aprovar mínimo autorizado abaixo do preço mínimo'])
+  const alvo = c.tipo === 'pos_negociacao' ? 'preço negociado' : 'mínimo autorizado'
+  const abaixo = c.abaixoDoMinimo === true || c.abaixoDoAutorizado === true
+  const reaut = useReautenticacao('preco_abaixo_minimo', 'Aprovar um preço abaixo do mínimo é uma operação crítica. Confirme com o código do autenticador.', [`Aprovar ${alvo} abaixo do mínimo`])
   const calculado = c.calculadoEm !== null && c.erroCalculo === null
   if (c.aprovadoEm) {
     return (
@@ -147,12 +150,12 @@ function AprovarPiso({ empresaId, c, podeAprovar, aoMudar }: { empresaId: string
   }
   return (
     <div className="flex flex-col gap-3">
-      <div><Etiqueta cor={c.aprovacaoDerrubada ? 'erro' : 'aviso'}>{c.aprovacaoDerrubada ? 'Aprovação derrubada: um custo ou parâmetro mudou' : 'Aguardando aprovação'}</Etiqueta></div>
+      <div><Etiqueta cor={c.aprovacaoDerrubada ? 'erro' : 'aviso'}>{c.aprovacaoDerrubada ? 'Aprovação derrubada: custo, parâmetro ou mínimo autorizado mudou' : 'Aguardando aprovação'}</Etiqueta></div>
       <Aviso texto={erro} />
       {podeAprovar && calculado ? (
         <>
-          {c.abaixoDoMinimo ? <AreaTexto rotulo="Justificativa (obrigatória: abaixo da margem mínima)" value={just} onChange={setJust} maxLength={1000} /> : null}
-          <div><Botao carregando={enviando} disabled={c.abaixoDoMinimo === true && just.trim().length < 10} onClick={() => void enviar(() => reaut.executar(async (stepUp) => { await chamar('POST', `/empresas/${empresaId}/cenarios-preco/${c.id}/aprovar`, { precoUnit: c.precoUnit, justificativa: just.trim() || null, stepUp }); aoMudar() }))}>Aprovar mínimo autorizado</Botao>{reaut.modal}</div>
+          {abaixo ? <AreaTexto rotulo={`Justificativa (obrigatória: abaixo ${c.abaixoDoMinimo ? 'da margem mínima' : 'do mínimo autorizado'})`} value={just} onChange={setJust} maxLength={1000} /> : null}
+          <div><Botao carregando={enviando} disabled={abaixo && just.trim().length < 10} onClick={() => void enviar(() => reaut.executar(async (stepUp) => { await chamar('POST', `/empresas/${empresaId}/cenarios-preco/${c.id}/aprovar`, { precoUnit: c.precoUnit, justificativa: just.trim() || null, stepUp }); aoMudar() }))}>Aprovar {alvo}</Botao>{reaut.modal}</div>
         </>
       ) : null}
     </div>

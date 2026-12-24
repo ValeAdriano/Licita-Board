@@ -24,7 +24,12 @@ const STATUS = { rascunho: ['Rascunho', 'cinza'], conferencia: ['Em conferência
 // depois registre o comprovante. Custos e margens não entram na proposta.
 export function Propostas({ empresaId, acompanhamentoId, d, podeCadastrar, podeEditar, podeAprovar, aoMudar }: { empresaId: string; acompanhamentoId: string; d: DadosPropostas; podeCadastrar: boolean; podeEditar: boolean; podeAprovar: boolean; aoMudar: () => void }) {
   const criar = useEnvio()
-  const [f, setF] = useState({ rep: '', validade: '60', prazo: '', garantia: '', condicoes: '', local: '' })
+  const [f, setF] = useState({ tipo: 'inicial', rep: '', validade: '60', prazo: '', garantia: '', condicoes: '', local: '' })
+  // A final parte dos dados da última versão (8.2): só o preço muda.
+  const trocarTipo = (tipo: string) => {
+    const u = tipo === 'final' ? d.propostas[0] : undefined
+    setF(u ? { tipo, rep: u.representanteId ?? '', validade: String(u.validadeDias ?? ''), prazo: String(u.prazoEntregaDias ?? ''), garantia: String(u.garantiaMeses ?? ''), condicoes: u.condicoes ?? '', local: u.local ?? '' } : { ...f, tipo })
+  }
   const n = (v: string) => (v.trim() === '' ? null : Number(v))
   return (
     <div className="flex flex-col gap-6">
@@ -32,9 +37,10 @@ export function Propostas({ empresaId, acompanhamentoId, d, podeCadastrar, podeE
       {podeCadastrar ? (
         <section className="flex flex-col gap-3 rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-6" aria-labelledby="h-nova">
           <h2 id="h-nova">{d.propostas.length ? 'Nova proposta (outra versão)' : 'Criar proposta'}</h2>
-          <Legenda>Só entram os itens com preço aprovado na formação de preços.</Legenda>
+          <Legenda>{f.tipo === 'final' ? 'Só entram os itens com preço após a negociação aprovado na formação de preços, e por esse preço.' : 'Só entram os itens com preço aprovado na formação de preços.'}</Legenda>
           <Aviso texto={criar.erro} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Selecao rotulo="Preços da proposta" value={f.tipo} onChange={trocarTipo} opcoes={[{ valor: 'inicial', rotulo: 'Aprovado antes da disputa' }, { valor: 'final', rotulo: 'Após a negociação' }]} />
             <Selecao rotulo="Representante" value={f.rep} onChange={(v) => setF({ ...f, rep: v })} vazio="Escolha" opcoes={d.representantes.map((r) => ({ valor: r.id, rotulo: r.nome }))} />
             <Campo rotulo="Validade da proposta (dias)" type="number" min={1} value={f.validade} onChange={(v) => setF({ ...f, validade: v })} />
             <Campo rotulo="Prazo de entrega (dias)" type="number" min={1} value={f.prazo} onChange={(v) => setF({ ...f, prazo: v })} />
@@ -42,7 +48,7 @@ export function Propostas({ empresaId, acompanhamentoId, d, podeCadastrar, podeE
             <Campo rotulo="Local da assinatura" value={f.local} onChange={(v) => setF({ ...f, local: v })} maxLength={120} />
             <Campo rotulo="Condições comerciais" value={f.condicoes} onChange={(v) => setF({ ...f, condicoes: v })} maxLength={2000} />
           </div>
-          <div><Botao carregando={criar.enviando} onClick={() => void criar.enviar(async () => { await chamar('POST', `/empresas/${empresaId}/acompanhamentos/${acompanhamentoId}/propostas`, { representanteId: f.rep || null, validadeDias: n(f.validade), prazoEntregaDias: n(f.prazo), garantiaMeses: n(f.garantia), condicoes: f.condicoes.trim() || null, local: f.local.trim() || null }); aoMudar() })}>Criar proposta</Botao></div>
+          <div><Botao carregando={criar.enviando} onClick={() => void criar.enviar(async () => { await chamar('POST', `/empresas/${empresaId}/acompanhamentos/${acompanhamentoId}/propostas`, { tipo: f.tipo, representanteId: f.rep || null, validadeDias: n(f.validade), prazoEntregaDias: n(f.prazo), garantiaMeses: n(f.garantia), condicoes: f.condicoes.trim() || null, local: f.local.trim() || null }); aoMudar() })}>Criar proposta</Botao></div>
         </section>
       ) : null}
       {d.propostas.length === 0 ? <Vazio>Nenhuma proposta criada ainda.</Vazio> : d.propostas.map((p) => <Cartao key={p.id} empresaId={empresaId} p={p} d={d} podeCadastrar={podeCadastrar} podeEditar={podeEditar} podeAprovar={podeAprovar} aoMudar={aoMudar} />)}
@@ -67,6 +73,7 @@ function Cartao({ empresaId, p, d, podeCadastrar, podeEditar, podeAprovar, aoMud
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="w-full min-w-0 sm:flex-1">Proposta · versão {p.versao}</h2>
         {p.ultimoEnvio ? <Etiqueta cor="sucesso">Enviada em {dataHoraSP(p.ultimoEnvio.enviadoEm)}</Etiqueta> : null}
+        {p.tipo === 'final' ? <Etiqueta>Preço após a negociação</Etiqueta> : null}
         <Etiqueta cor={cor}>{rotulo}</Etiqueta>
       </div>
       <Aviso texto={erro} />

@@ -89,7 +89,22 @@ describe('propostas: fluxo e A x B', () => {
     await http().post(`/empresas/${empA}/propostas/${prop}/pdf`).set(bearer(leitor)).expect(202); // pedir o PDF enfileira o worker
     expect((await contarJobs('gerar_proposta', [empA, empB]))).toBe(jobs + 1);
     await http().post(`/empresas/${empA}/propostas/${v2}/pdf`).set(bearer(leitor)).expect(400); // rascunho não tem PDF (estado, 22023; Q-35)
+    expect((await admin.query(`select formato from priv.arquivo_downloads where registro_id = $1`, [prop])).rows).toEqual([{ formato: 'docx' }]); // fica registrado quem baixou, só do que saiu
     expect([200, 503]).toContain(dl.status); // 503 quando o armazenamento de teste não está ligado; nunca 404 para quem vê
+  });
+
+  it('final com o preço negociado (8.2): só entra item com pós-negociação aprovada, e por esse preço', async () => {
+    const criar = (corpo: object) => http().post(`/empresas/${empA}/acompanhamentos/${acomp}/propostas`).set(bearer(editor)).send(corpo);
+    await criar({ tipo: 'final' }).expect(400); // nada aprovado depois da negociação
+    await criar({ tipo: 'outra' }).expect(400);
+    const cen = (await admin.query<{ id: string }>(`insert into priv.cenarios_preco (empresa_id, precificacao_id, tipo, preco_informado_unit, preco_unit, total, calculado_em, hash_insumos)
+      select empresa_id, id, 'pos_negociacao', 110, 110, 1100, now(), hash_insumos from priv.precificacoes where empresa_id = $1 returning id`, [empA])).rows.map((r) => r.id).join('');
+    await criar({ tipo: 'final' }).expect(400); // informado, mas ainda não aprovado
+    await http().post(`/empresas/${empA}/cenarios-preco/${cen}/aprovar`).set(bearer(a)).send({ precoUnit: '110' }).expect(204);
+    const id = ((await criar({ tipo: 'final', validadeDias: 60 }).expect(201)).body as { id: string }).id;
+    const d = (await http().get(`/empresas/${empA}/acompanhamentos/${acomp}/propostas`).set(bearer(leitor)).expect(200)).body as { propostas: { id: string; tipo: string; total: string }[] };
+    expect(d.propostas.find((p) => p.id === id)).toMatchObject({ tipo: 'final', total: '1100.0000' });
+    await admin.query('delete from priv.propostas where id = $1', [id]);
   });
 
   it('validação real de proposta visível continua 400 nas três ações', async () => {

@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { chamar } from '../../api/cliente'
 import { Propostas, type DadosPropostas } from './Propostas'
 
 vi.mock('../../api/cliente', () => ({
@@ -122,5 +123,18 @@ describe('Propostas · Bloco 8.7 (Envio ao portal)', () => {
     })
     expect(screen.queryByRole('button', { name: /Registrar envio/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Anular envio/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('Propostas · preço após a negociação (8.2)', () => {
+  it('a final parte dos dados da última versão e vai com o tipo certo', async () => {
+    render(<Propostas empresaId="emp-1" acompanhamentoId="ac-1" d={dadosBase} podeCadastrar podeEditar podeAprovar={false} aoMudar={() => {}} />)
+    const nova = screen.getByRole('region', { name: 'Nova proposta (outra versão)' })
+    fireEvent.change(within(nova).getByRole('combobox', { name: 'Preços da proposta' }), { target: { value: 'final' } })
+    expect(within(nova).getByText(/após a negociação aprovado/)).toBeInTheDocument()
+    fireEvent.click(within(nova).getByRole('button', { name: 'Criar proposta' }))
+    await waitFor(() => {
+      expect(chamar).toHaveBeenCalledWith('POST', '/empresas/emp-1/acompanhamentos/ac-1/propostas', { tipo: 'final', representanteId: 'rep-1', validadeDias: 60, prazoEntregaDias: 30, garantiaMeses: 12, condicoes: null, local: 'Curitiba' })
+    })
   })
 })

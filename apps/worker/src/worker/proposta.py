@@ -68,8 +68,13 @@ def _itens(
                 (it["participacao_id"], p["empresa_id"]),
             )
             ed = cur.fetchone() or {}
+            # a final (8.2) vale pelo preço após a negociação; a inicial, pelo preço aprovado
             cur.execute(
-                "select preco_final_unit from priv.precificacoes where participacao_id = %s and empresa_id = %s and deleted_at is null "
+                "select c.preco_unit as preco from priv.precificacoes pr join priv.cenarios_preco c on c.precificacao_id = pr.id and c.empresa_id = pr.empresa_id "
+                "where pr.participacao_id = %s and pr.empresa_id = %s and pr.deleted_at is null and pr.erro_calculo is null and c.tipo = 'pos_negociacao' "
+                "and c.deleted_at is null and c.aprovado_em is not null and c.erro_calculo is null order by pr.created_at limit 1"
+                if p["tipo"] == "final"
+                else "select preco_final_unit as preco from priv.precificacoes where participacao_id = %s and empresa_id = %s and deleted_at is null "
                 "and aprovado_em is not null and erro_calculo is null order by created_at limit 1",
                 (it["participacao_id"], p["empresa_id"]),
             )
@@ -88,7 +93,7 @@ def _itens(
                     valor_total=Decimal(it["valor_total"]).quantize(Decimal("0.01")),
                     quantidade_edital=Decimal(ed["quantidade"]) if ed.get("quantidade") is not None else None,
                     valor_estimado_unit=Decimal(ed["valor_unitario_estimado"]) if ed.get("valor_unitario_estimado") is not None else None,
-                    preco_aprovado_unit=Decimal(pr["preco_final_unit"]) if pr else None, tem_produto=bool(it.get("produto_id")),
+                    preco_aprovado_unit=Decimal(pr["preco"]) if pr else None, tem_produto=bool(it.get("produto_id")),
                     analise_aprovada=aprovada, marca_modelo=" ".join(x for x in (it.get("marca"), it.get("modelo")) if x) or None,
                 )
             )  # fmt: skip
@@ -105,7 +110,7 @@ def _documento(
     ]  # fmt: skip
     corpo = [
         paragrafo("PROPOSTA COMERCIAL", negrito=True, tamanho=16, centro=True),
-        paragrafo(f"Versão {p['versao']}", centro=True),
+        paragrafo(f"Versão {p['versao']}{' · preços após a negociação' if p['tipo'] == 'final' else ''}", centro=True),
         paragrafo(f"{ctx['razao_social']} · CNPJ {ctx['cnpj']}", negrito=True),
         paragrafo(f"Ao {ctx['orgao']}"),
         paragrafo(f"Edital nº {ctx['numero_edital']}"),

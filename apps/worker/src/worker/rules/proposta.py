@@ -94,7 +94,7 @@ def validar(d: Dados) -> list[Divergencia]:
     for i in d.itens:
         pre = f"Item {i.numero_item}: "
         if i.preco_aprovado_unit is None:
-            bloqueio("preco_sem_aprovacao", pre + "não há preço aprovado (Fase 07).")
+            bloqueio("preco_sem_aprovacao", pre + "não há preço aprovado na formação de preços.")
         elif i.preco_aprovado_unit != i.valor_unitario:
             bloqueio(
                 "preco_mudou",

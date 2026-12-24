@@ -156,6 +156,36 @@ def test_valida_sem_divergencia_e_grava_o_extenso(cena: Any) -> None:
     assert extenso == "mil duzentos e cinquenta reais"
 
 
+def test_proposta_final_vale_pelo_preco_apos_a_negociacao(cena: Any) -> None:
+    _admin(
+        "update priv.propostas set tipo = 'final', total = 1100, conteudo = jsonb_set(jsonb_set(conteudo, '{0,valor_unitario}', '\"110\"'), '{0,valor_total}', '\"1100\"') where id = %s",
+        cena["prop"],
+    )
+    _roda(cena)
+    assert "preco_sem_aprovacao" in [v["codigo"] for v in _prop(cena)[2] if v["bloqueia"]]
+    prec = _admin("select id from priv.precificacoes where participacao_id = %s", cena["part"])[0][
+        0
+    ]
+    _admin(
+        "insert into priv.cenarios_preco (empresa_id, precificacao_id, tipo, preco_informado_unit, preco_unit, total, calculado_em, aprovado_por, aprovado_em) "
+        "values (%s, %s, 'pos_negociacao', 110, 110, 1100, now(), (select id from core.usuarios limit 1), now())",
+        cena["emp"], prec,
+    )  # fmt: skip
+    _roda(cena)
+    assert [v for v in _prop(cena)[2] if v["bloqueia"]] == []
+    _admin(
+        "update priv.propostas set status = 'aprovada', aprovado_por = (select id from core.usuarios limit 1), aprovado_em = now() where id = %s",
+        cena["prop"],
+    )
+    assert _roda(cena) == "final"
+    xml = (
+        zipfile.ZipFile(io.BytesIO(cena["s3"].objetos[_prop(cena)[4]]))
+        .read("word/document.xml")
+        .decode()
+    )
+    assert "preços após a negociação" in xml and "R$ 1.100,00" in xml
+
+
 def test_aprovada_gera_docx_com_hash_e_bloqueia(cena: Any) -> None:
     _roda(cena)
     _admin(
