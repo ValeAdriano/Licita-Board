@@ -39,7 +39,7 @@ RLS_OFF = re.compile(r"disable\s+row\s+level\s+security|using\s*\(\s*true\s*\)",
 RAILWAY_LEITURA = {"status", "logs", "log", "whoami", "list", "link", "login", "help"}
 GIT_COM_VALOR = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 PUSH_COM_VALOR = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
-SHELLS = {"sh", "bash", "zsh"}
+SHELLS = {"sh", "bash", "zsh", "eval"}
 SO_LEEM = {"echo", "printf", "grep", "rg", "cat", "sed", "awk", "head", "tail", "ls", "find", "wc", "diff", "which"}  # citar não é executar
 
 DESTRUCTIVE_BASH = [
@@ -201,6 +201,8 @@ def push_publica(args: list[str], pasta: str, trocou: bool) -> bool:
     if any(re.search(r"\bproducao\b|\*", a) or a in (":", "+:", "--all", "--branches", "--mirror") for a in args):
         return True
     destinos = [a.lstrip("+") for a in sem_opcoes(args, PUSH_COM_VALOR)[1:]]
+    if any("$" in d for d in destinos):  # variável ou $(...): só se sabe ao executar
+        return True
     if destinos and not {"HEAD", "@"} & set(destinos):
         return False
     r = subprocess.run(["git", "-C", pasta, "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True, check=False)
@@ -226,6 +228,8 @@ def publica(command: str) -> bool:
         if i is None:
             continue
         nome, args = programa(tokens[i]), tokens[i + 1 :]
+        if nome == "eval" and publica(" ".join(args)):
+            return True
         if nome in SHELLS and any(programa(a) == "subir.sh" or publica(a) for a in args):
             return True
         if nome == "subir.sh":

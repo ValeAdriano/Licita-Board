@@ -107,6 +107,8 @@ class GuardTest(unittest.TestCase):
             "git push origin 'refs/heads/*'", "git push origin :", "git push --branches origin", "git switch producao; git push origin HEAD",
             "timeout 60 git push origin main:producao", "echo main:producao | xargs git push origin", "eval railway down", "echo \"ok $(git push origin main:producao)\"",
             "x=`railway down`", "git push origin 2>&1 main:producao", "git push -o ci.skip origin main:producao", "cd /pasta/que/nao/existe && git push",
+            "git push origin $B", "git push origin \"$(git branch --show-current)\"", "git push origin dev:$(echo producao)",
+            "eval \"git push origin producao\"", "eval git push origin producao",
             "cd \"$PASTA\" && git push origin HEAD", "gh pr -R x/y merge 12", "gh api -X PUT repos/x/y/pulls/3/merge", "bash 'infra/railway/subir.sh",
             "gh pr merge 12 --merge", "gh api -X POST repos/x/y/merges -f base=producao -f head=main", "git push origin 'main:producao",
         ):
