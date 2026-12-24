@@ -164,6 +164,8 @@ def test_prazo_vencido_vira_intempestiva_e_nova_busca_nao_repete_o_decidido(exe:
     assert {r[7] for r in _sug(exe)} == {"intempestiva"}
     _admin("delete from priv.agenda_eventos")
     _admin("update priv.sugestoes_pecas set status = 'descartada', justificativa_descarte = 'Já esclarecido em reunião' where titulo = 'Direcionamento de marca'")  # fmt: skip
+    # sinalizada por uma pessoa na análise técnica: a nova busca não apaga nem repete o trecho
+    _admin("insert into priv.sugestoes_pecas (empresa_id, acompanhamento_id, tipo, titulo, trecho_edital, duvida) select %s, %s, 'esclarecimento', 'Da análise', trecho_edital, 'Prazo curto' from priv.sugestoes_pecas where titulo = 'Direcionamento de marca'", exe["emp"], exe["ac"])  # fmt: skip
     xid2 = _admin(
         "insert into priv.sugestoes_execucoes (empresa_id, acompanhamento_id) values (%s, %s) returning id",
         exe["emp"],
@@ -174,6 +176,7 @@ def test_prazo_vencido_vira_intempestiva_e_nova_busca_nao_repete_o_decidido(exe:
     assert r == {
         "Direcionamento de marca": "descartada",
         "Prazo inexequível": "nova",
+        "Da análise": "nova",
     }  # a decidida não volta; a nova substituiu a anterior
 
 

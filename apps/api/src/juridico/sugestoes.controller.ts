@@ -24,7 +24,7 @@ export class SugestoesController {
     return this.q(req, async (tx) => {
       const sugestoes = (await sql`
         select s.id, s.acompanhamento_id as "acompanhamentoId", s.tipo, s.titulo, s.trecho_edital as trecho, s.pagina, s.duvida, s.impacto, s.pedido, s.fundamento, s.fundamento_na_base as "fundamentoNaBase",
-               s.viabilidade, s.viabilidade_justificativa as "viabilidadeJustificativa", s.prazo_legal as "prazoLegal", s.status, s.justificativa_descarte as "justificativaDescarte", s.peca_id as "pecaId",
+               s.viabilidade, s.viabilidade_justificativa as "viabilidadeJustificativa", s.prazo_legal as "prazoLegal", s.status, s.justificativa_descarte as "justificativaDescarte", s.peca_id as "pecaId", s.execucao_id is null as "daAnalise", s.trecho_confere as "trechoConfere",
                e.numero_edital as "numeroEdital", g.razao_social as orgao
           from priv.sugestoes_pecas s join priv.acompanhamentos a on a.id = s.acompanhamento_id left join pub.editais e on e.id = a.edital_id left join pub.orgaos g on g.id = e.orgao_id
          where s.empresa_id = ${empresa}::uuid order by (s.status = 'nova') desc, s.created_at desc limit 300`.execute(tx)).rows;

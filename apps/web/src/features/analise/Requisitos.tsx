@@ -49,7 +49,7 @@ export function Requisitos({ empresaId, d, podeEditar, aoMudar }: { empresaId: s
         <ul className="flex flex-col divide-y divide-secondary overflow-hidden rounded-xl ring-1 ring-secondary">
           {d.requisitos.map((r) => (
             <li key={r.id} className="flex flex-wrap items-start gap-3 p-3">
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-primary [overflow-wrap:anywhere]"><bdi>{r.nome}</bdi></strong>
                   <Etiqueta cor={r.obrigatorio ? 'marca' : 'cinza'}>{r.obrigatorio ? 'Obrigatório' : 'Opcional'}</Etiqueta><Etiqueta cor="cinza">{TIPO_EXIGENCIA[r.tipo] ?? r.tipo}</Etiqueta>
                   {r.origem === 'ia' ? <Etiqueta cor={r.confirmado ? 'sucesso' : 'aviso'}>{r.confirmado ? 'IA · confirmado' : `Sugerido pela IA${r.modeloIa ? ` (${r.modeloIa})` : ''} · confirme`}</Etiqueta> : null}</span>
@@ -57,6 +57,7 @@ export function Requisitos({ empresaId, d, podeEditar, aoMudar }: { empresaId: s
                 {r.citacaoEdital ? <Legenda>“<bdi>{r.citacaoEdital}</bdi>”{r.pagina ? ` · página ${r.pagina}` : ''}</Legenda> : <Legenda>Sem citação do edital: o resultado nunca passa de “A CONFIRMAR”.</Legenda>}
               </div>
               {podeEditar && r.origem === 'ia' && !r.confirmado ? <Botao variante="secundario" disabled={enviando} onClick={() => void enviar(async () => { await chamar('POST', `/empresas/${empresaId}/requisitos/${r.id}/confirmar`); aoMudar() })}>Confirmar</Botao> : null}
+              {podeEditar && r.citacaoEdital ? <Sinalizar caminho={`/empresas/${empresaId}/requisitos/${r.id}/sinalizar`} nome={r.nome} /> : null}
               {podeEditar ? <Botao variante="texto" disabled={enviando} onClick={() => void remover(r.id)}>Remover</Botao> : null}
             </li>
           ))}
@@ -82,5 +83,32 @@ export function Requisitos({ empresaId, d, podeEditar, aoMudar }: { empresaId: s
         </div>
       ) : null}
     </section>
+  )
+}
+
+// Leva o requisito ao jurídico (6.5) com a citação e o motivo escrito aqui. Quem decide se vira esclarecimento ou impugnação é o jurídico.
+function Sinalizar({ caminho, nome }: { caminho: string; nome: string }) {
+  const { enviando, erro, ok, enviar } = useEnvio()
+  const [aberto, setAberto] = useState(false)
+  const [f, setF] = useState({ tipo: 'esclarecimento', motivo: '' })
+  if (!aberto) return <div className="flex flex-col gap-1"><Botao variante="texto" aria-label={`Sinalizar ao jurídico: ${nome}`} onClick={() => setAberto(true)}>Sinalizar ao jurídico</Botao><Aviso tipo="info" texto={ok} /></div>
+  return (
+    <form
+      className="flex w-full flex-col gap-3 rounded-xl bg-secondary p-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void enviar(async () => {
+          const r = await chamar<{ status: string }>('POST', caminho, { tipo: f.tipo, motivo: f.motivo.trim() })
+          setAberto(false)
+          setF({ ...f, motivo: '' })
+          return r.status === 'intempestiva' ? 'Enviado ao jurídico, mas o prazo legal deste pedido já venceu.' : 'Enviado ao jurídico (Jurídico → Sugestões).'
+        })
+      }}
+    >
+      <Aviso texto={erro} />
+      <Selecao rotulo="O que você viu" value={f.tipo} onChange={(v) => setF({ ...f, tipo: v })} opcoes={[{ valor: 'esclarecimento', rotulo: 'Dúvida: esclarecimento' }, { valor: 'impugnacao', rotulo: 'Restrição: impugnação' }]} />
+      <AreaTexto rotulo="Motivo" value={f.motivo} onChange={(v) => setF({ ...f, motivo: v })} rows={3} maxLength={800} dica="Diga a dúvida, a contradição ou o que restringe a competição. Vai junto com a citação do edital. Mínimo de 10 letras." />
+      <div className="flex flex-wrap gap-3"><Botao type="submit" carregando={enviando} disabled={f.motivo.trim().length < 10}>Enviar ao jurídico</Botao><Botao variante="texto" onClick={() => setAberto(false)}>Cancelar</Botao></div>
+    </form>
   )
 }

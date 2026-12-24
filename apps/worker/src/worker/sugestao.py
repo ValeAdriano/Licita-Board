@@ -63,7 +63,7 @@ def sugerir(
         )
         limites = {r["tipo"]: r["data_limite_legal"] for r in cur.fetchall()}
         cur.execute(
-            "select trecho_edital from priv.sugestoes_pecas where acompanhamento_id = %s and empresa_id = %s and status in ('aceita', 'descartada')",
+            "select trecho_edital from priv.sugestoes_pecas where acompanhamento_id = %s and empresa_id = %s and (status in ('aceita', 'descartada') or execucao_id is null)",
             (x["acompanhamento_id"], x["empresa_id"]),
         )
         ja_decididas = {normalizar(r["trecho_edital"] or "") for r in cur.fetchall()}
@@ -77,7 +77,8 @@ def sugerir(
     except ErroLLM as e:
         return _terminar(conn, x["id"], "falhou", str(e))
     conn.execute(
-        "delete from priv.sugestoes_pecas where acompanhamento_id = %s and empresa_id = %s and status in ('nova', 'intempestiva')",
+        # as sinalizadas na análise técnica (sem execução) são de uma pessoa: a nova busca não as apaga
+        "delete from priv.sugestoes_pecas where acompanhamento_id = %s and empresa_id = %s and status in ('nova', 'intempestiva') and execucao_id is not null",
         (x["acompanhamento_id"], x["empresa_id"]),
     )
     criadas = 0

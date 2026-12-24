@@ -151,6 +151,18 @@ describe('análise técnica: fluxo e A x B', () => {
     await admin.query(`delete from priv.requisitos_item where id = $1`, [sug]);
   });
 
+  it('sinalizar ao jurídico (6.5): só quem edita a análise, com citação e motivo; vira sugestão nova', async () => {
+    const url = `/empresas/${empA}/requisitos/${requisito}/sinalizar`;
+    const corpo = { tipo: 'impugnacao', motivo: 'Só um fabricante atende a essa potência' };
+    await http().post(url).set(bearer(leitor)).send(corpo).expect(404);
+    await http().post(url).set(bearer(editor)).send({ ...corpo, tipo: 'recurso' }).expect(400);
+    await http().post(url).set(bearer(editor)).send({ ...corpo, motivo: 'curto' }).expect(400);
+    expect((await http().post(url).set(bearer(editor)).send(corpo).expect(201)).body).toEqual({ status: 'nova' });
+    await http().post(url).set(bearer(editor)).send(corpo).expect(400); // já está com o jurídico
+    const s = (await http().get(`/empresas/${empA}/juridico/sugestoes`).set(bearer(a)).expect(200)).body as { sugestoes: object[] };
+    expect(s.sugestoes).toEqual([expect.objectContaining({ titulo: 'Requisito técnico: Potência mínima', trecho: 'potência mínima de 100,5 kW', duvida: corpo.motivo, daAnalise: true, fundamento: null, viabilidade: null, status: 'nova' })]);
+  });
+
   it('remover requisito: só quem edita; some da matriz', async () => {
     await http().delete(`/empresas/${empA}/requisitos/${requisito}`).set(bearer(leitor)).expect(404);
     await http().delete(`/empresas/${empA}/requisitos/${requisito}`).set(bearer(editor)).expect(204);
@@ -187,6 +199,7 @@ describe('análise técnica: fluxo e A x B', () => {
         { metodo: 'post', path: `participacoes/${id}/requisitos`, corpo: { nome: 'Intruso', operador: 'sim' } },
         { metodo: 'delete', path: `requisitos/${req.id}` },
         { metodo: 'post', path: `requisitos/${req.id}/confirmar` },
+        { metodo: 'post', path: `requisitos/${req.id}/sinalizar`, corpo: { tipo: 'impugnacao', motivo: 'Tentativa fictícia de invasão' } },
         { metodo: 'post', path: `participacoes/${id}/analises`, corpo: { produtoId: pr } },
         { metodo: 'post', path: `participacoes/${id}/analises/alternativas`, corpo: {} },
         { metodo: 'post', path: `participacoes/${id}/extrair-requisitos` },

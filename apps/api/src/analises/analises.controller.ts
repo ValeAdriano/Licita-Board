@@ -15,6 +15,7 @@ const requisitoSchema = z.object({
   valorTexto: z.string().trim().max(500).nullable().optional(), unidadeId: z.uuid().nullable().optional(), obrigatorio: z.boolean().default(true),
   citacaoEdital: z.string().trim().max(2000).nullable().optional(), pagina: z.number().int().min(1).max(100000).nullable().optional(),
 }).strict();
+const sinalizarSchema = z.object({ tipo: z.enum(['esclarecimento', 'impugnacao']), motivo: z.string().trim().min(10).max(800) }).strict();
 const analiseSchema = z.object({ produtoId: z.uuid() }).strict();
 const alternativasSchema = z.object({ categoriaId: z.uuid().nullable().optional() }).strict();
 const fichaSchema = z.object({
@@ -112,6 +113,16 @@ export class AnalisesController {
   @HttpCode(204)
   async confirmar(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string) {
     await this.q(req, (tx) => sql`select priv.confirmar_requisito(${empresa}::uuid, ${id}::uuid)`.execute(tx));
+  }
+
+  // Sinaliza o requisito ao jurídico (6.5): vira sugestão de peça, que o jurídico aceita ou descarta.
+  @Permissao('analises', 'editar')
+  @Post('empresas/:empresa/requisitos/:id/sinalizar')
+  @HttpCode(201)
+  async sinalizar(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
+    const d = validar(sinalizarSchema, corpo);
+    const r = await this.q(req, (tx) => sql<{ status: string }>`select priv.sinalizar_requisito(${empresa}::uuid, ${id}::uuid, ${d.tipo}, ${d.motivo}) as status`.execute(tx));
+    return { status: r.rows[0]?.status };
   }
 
   @Permissao('analises', 'editar')
