@@ -21,17 +21,18 @@ const CAMPOS = ['empresa', 'cnpj', 'representante', 'cargo', 'orgao', 'edital', 
 export function Declaracoes({ empresaId, acompanhamentoId, representantes, ...pode }: { empresaId: string; acompanhamentoId: string; representantes: Representantes } & Permissoes) {
   const caminho = `/empresas/${empresaId}/acompanhamentos/${acompanhamentoId}/declaracoes`
   const { dados, erro, recarregar } = useGet<Declaracao[]>(caminho)
-  const [criando, setCriando] = useState(false)
+  const [criando, setCriando] = useState<{ titulo: string; origem: string } | null>(null)
   return (
     <section className="flex flex-col gap-4" aria-labelledby="h-declaracoes">
       <div className="flex flex-wrap items-center gap-3">
         <h2 id="h-declaracoes" className="min-w-0 flex-1">Declarações</h2>
-        {pode.podeCadastrar && !criando ? <Botao variante="secundario" onClick={() => setCriando(true)}>Nova declaração</Botao> : null}
+        {pode.podeCadastrar && !criando ? <Botao variante="secundario" onClick={() => setCriando({ titulo: '', origem: '' })}>Nova declaração</Botao> : null}
       </div>
       <Legenda>Uma declaração para cada anexo do edital. Cole o texto oficial do anexo e marque onde entram os dados.</Legenda>
+      <Trechos caminho={`${caminho}/trechos`} usar={pode.podeCadastrar ? setCriando : null} ocupado={criando !== null} />
       {criando ? (
         <div className="rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-6">
-          <Formulario representantes={representantes} aoCancelar={() => setCriando(false)} salvar={async (corpo) => { await chamar('POST', caminho, corpo); setCriando(false); recarregar() }} />
+          <Formulario inicial={criando} representantes={representantes} aoCancelar={() => setCriando(null)} salvar={async (corpo) => { await chamar('POST', caminho, corpo); setCriando(null); recarregar() }} />
         </div>
       ) : null}
       <Aviso texto={erro} />
@@ -42,7 +43,33 @@ export function Declaracoes({ empresaId, acompanhamentoId, representantes, ...po
   )
 }
 
-function Formulario({ inicial, representantes, salvar, aoCancelar }: { inicial?: Declaracao; representantes: Representantes; salvar: (corpo: object) => Promise<void>; aoCancelar: () => void }) {
+interface Trecho { arquivo: string | null; pagina: number; texto: string }
+// Onde o edital fala em declaração, literal. O sistema só localiza a palavra: decidir o que é exigido, e copiar o texto oficial, é da pessoa.
+function Trechos({ caminho, usar, ocupado }: { caminho: string; usar: ((d: { titulo: string; origem: string }) => void) | null; ocupado: boolean }) {
+  const { dados, erro } = useGet<{ lido: boolean; trechos: Trecho[] }>(caminho)
+  if (erro) return <Aviso texto={erro} />
+  if (!dados) return null
+  if (!dados.lido) return <Legenda>O texto do edital ainda não foi lido pelo sistema: procure as declarações exigidas no arquivo do edital.</Legenda>
+  if (dados.trechos.length === 0) return <Legenda>O sistema não achou a palavra “declaração” no texto lido do edital. Confira no arquivo.</Legenda>
+  return (
+    <details className="rounded-xl bg-primary p-4 shadow-xs ring-1 ring-secondary md:p-6">
+      <summary className="cursor-pointer text-sm font-semibold text-brand-secondary">Onde o edital fala em declaração ({dados.trechos.length === 200 ? 'primeiros 200 trechos' : dados.trechos.length === 1 ? '1 trecho' : `${dados.trechos.length} trechos`})</summary>
+      <div className="mt-3 flex flex-col gap-3">
+        <Legenda>Trechos copiados do edital, achados pela palavra. O sistema não sabe quais são exigidas nem se há outras com outro nome: confira no edital.</Legenda>
+        <ul className="flex flex-col divide-y divide-secondary">
+          {dados.trechos.map((t, i) => (
+            <li key={i} className="flex flex-wrap items-start gap-3 py-3">
+              <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1"><p className="text-sm text-primary [overflow-wrap:anywhere]"><bdi>{t.texto}</bdi></p><Legenda><span className="[overflow-wrap:anywhere]"><bdi>{t.arquivo ?? 'Arquivo do edital'}</bdi> · página {t.pagina}</span></Legenda></div>
+              {usar ? <Botao variante="texto" aria-label={`Criar declaração: ${t.texto}`} disabled={ocupado} onClick={() => usar({ titulo: t.texto.slice(0, 200), origem: `${(t.arquivo ?? 'Edital').slice(0, 180)}, p. ${t.pagina}` })}>Criar declaração</Botao> : null}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </details>
+  )
+}
+
+function Formulario({ inicial, representantes, salvar, aoCancelar }: { inicial?: Partial<Declaracao>; representantes: Representantes; salvar: (corpo: object) => Promise<void>; aoCancelar: () => void }) {
   const { enviando, erro, enviar } = useEnvio()
   const [f, setF] = useState({ titulo: inicial?.titulo ?? '', origem: inicial?.origem ?? '', rep: inicial?.representanteId ?? '', local: inicial?.local ?? '', texto: inicial?.texto ?? '' })
   return (
@@ -55,7 +82,7 @@ function Formulario({ inicial, representantes, salvar, aoCancelar }: { inicial?:
     >
       <Aviso texto={erro} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Campo rotulo="Título" value={f.titulo} onChange={(v) => setF({ ...f, titulo: v })} minLength={3} maxLength={200} required />
+        <Campo rotulo="Título" autoFocus value={f.titulo} onChange={(v) => setF({ ...f, titulo: v })} minLength={3} maxLength={200} required />
         <Campo rotulo="Onde está no edital (anexo e página)" value={f.origem} onChange={(v) => setF({ ...f, origem: v })} maxLength={200} />
         <Selecao rotulo="Quem assina" value={f.rep} onChange={(v) => setF({ ...f, rep: v })} vazio="Escolha" opcoes={representantes.map((r) => ({ valor: r.id, rotulo: r.nome }))} />
         <Campo rotulo="Local da assinatura" value={f.local} onChange={(v) => setF({ ...f, local: v })} maxLength={120} />

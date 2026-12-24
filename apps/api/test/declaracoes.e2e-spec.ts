@@ -64,10 +64,20 @@ describe('declarações: fluxo e A x B', () => {
     await http().post(`/empresas/${empA}/declaracoes/${decl}/download`).set(bearer(leitor)).send({}).expect(404); // ainda sem documento
   });
 
+  it('trechos do edital que falam em declaração: literais, com arquivo e página; sem texto lido, avisa', async () => {
+    const ler = async () => (await http().get(`/empresas/${empA}/acompanhamentos/${acomp}/declaracoes/trechos`).set(bearer(leitor)).expect(200)).body as unknown;
+    expect(await ler()).toEqual({ lido: false, trechos: [] });
+    const edital = await um('select edital_id as id from priv.acompanhamentos where id = $1', [acomp]);
+    const arquivo = await um(`insert into pub.edital_arquivos (edital_id, titulo, url_origem, status_arquivo) values ($1, 'Anexos.pdf', 'https://exemplo.gov.br/a.pdf', 'liberado') returning id`, [edital]);
+    await admin.query(`insert into pub.trechos (edital_id, arquivo_id, pagina, texto) values ($1, $2, 32, E'ANEXO IV\nDECLARAÇÃO DE MENOR')`, [edital, arquivo]);
+    expect(await ler()).toEqual({ lido: true, trechos: [{ arquivo: 'Anexos.pdf', pagina: 32, texto: 'DECLARAÇÃO DE MENOR' }] });
+  });
+
   it('final: baixa, serve de base para outra e não muda', async () => {
     await admin.query(`update priv.declaracoes set status = 'final', arquivo_chave = 'declaracoes/t.docx', arquivo_sha256 = repeat('b', 64), gerado_em = now() where id = $1`, [decl]); // worker simulado
     expect([200, 503]).toContain((await http().post(`/empresas/${empA}/declaracoes/${decl}/download`).set(bearer(leitor)).send({})).status); // 503 sem armazenamento de teste
     await http().post(`/empresas/${empA}/declaracoes/${decl}/download`).set(bearer(leitor)).send({ formato: 'pdf' }).expect(404);
+    expect((await admin.query(`select formato from priv.arquivo_downloads where registro_id = $1`, [decl])).rows).toEqual([{ formato: 'docx' }]); // só o que saiu
     await http().post(`/empresas/${empA}/declaracoes/${decl}/devolver`).set(bearer(editor)).expect(400);
     const copia = ((await http().post(`/empresas/${empA}/declaracoes/${decl}/duplicar`).set(bearer(editor)).expect(201)).body as { id: string }).id;
     expect((await lista(leitor)).map((d) => d.status)).toEqual(['final', 'rascunho']);
@@ -83,6 +93,7 @@ describe('declarações: fluxo e A x B', () => {
     const antes = (await admin.query('select * from priv.declaracoes order by id')).rows;
     const jobs = await contarJobs('gerar_declaracao', [empA, empB]);
     await http().get(`/empresas/${empA}/acompanhamentos/${acomp}/declaracoes`).set(bearer(b)).expect(404);
+    for (const e of [empA, empB]) await http().get(`/empresas/${e}/acompanhamentos/${acomp}/declaracoes/trechos`).set(bearer(b)).expect(404);
     expect(await lista(b, empB)).toEqual([]);
     for (const e of [empA, empB]) {
       await http().post(`/empresas/${e}/acompanhamentos/${acomp}/declaracoes`).set(bearer(b)).send({ titulo: 'Invasor', texto }).expect(404);

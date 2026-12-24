@@ -37,6 +37,13 @@ export class DeclaracoesController {
        order by d.created_at, d.id`.execute(tx)).rows);
   }
 
+  // Onde o edital fala em declaração (8.4): trechos literais, para a pessoa decidir o que é exigido. `lido` = false: o edital ainda não tem texto.
+  @Permissao('propostas', 'visualizar')
+  @Get('empresas/:empresa/acompanhamentos/:id/declaracoes/trechos')
+  trechos(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.q(req, async (tx) => (await sql`select lido, trechos from priv.trechos_declaracao(${empresa}::uuid, ${id}::uuid)`.execute(tx)).rows[0]);
+  }
+
   private async salvar(req: RequisicaoVV, empresa: string, acomp: string | null, id: string | null, corpo: unknown) {
     const d = validar(declaracaoSchema, corpo);
     const r = await this.q(req, (tx) => sql<{ id: string }>`
@@ -94,13 +101,11 @@ export class DeclaracoesController {
   @HttpCode(200)
   async baixar(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
     const { formato } = validar(downloadSchema, corpo ?? {});
-    const r = await this.q(req, async (tx) => (await sql<{ docx: string; pdf: string | null; titulo: string }>`
-      select arquivo_chave as docx, arquivo_pdf_chave as pdf, titulo from priv.declaracoes
-       where id = ${id}::uuid and empresa_id = ${empresa}::uuid and status = 'final' and deleted_at is null`.execute(tx)).rows[0]);
-    const chave = formato === 'pdf' ? r?.pdf : r?.docx;
-    if (!r || !chave) throw new NotFoundException();
+    const r = await this.q(req, async (tx) => (await sql<{ chave: string; nome: string }>`
+      select chave, nome from priv.registrar_download_gerado(${empresa}::uuid, 'declaracao', ${id}::uuid, ${formato})`.execute(tx)).rows[0]);
+    if (!r) throw new NotFoundException();
     try {
-      return { url: await this.s3.urlParaBaixar(chave, `${r.titulo}.${formato}`), expiraEmSegundos: 60 };
+      return { url: await this.s3.urlParaBaixar(r.chave, `${r.nome}.${formato}`), expiraEmSegundos: 60 };
     } catch {
       throw new ServiceUnavailableException('Armazenamento indisponível.');
     }

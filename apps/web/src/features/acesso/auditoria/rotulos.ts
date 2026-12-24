@@ -19,6 +19,7 @@ const TABELAS: Record<string, string> = {
   codigos_recuperacao: 'Códigos de recuperação',
   step_up_tokens: 'Confirmação de operação crítica',
   aprovacoes_exclusao: 'Exclusão definitiva',
+  arquivo_downloads: 'Download de proposta, declaração ou peça',
 }
 const OPERACOES: Record<string, string> = { INSERT: 'Criou', UPDATE: 'Alterou', DELETE: 'Apagou' }
 
@@ -33,5 +34,6 @@ export function nomeDoAutor(autor: string | null, nomes: Map<string, string>): s
 
 export function descricao(r: Registro): string {
   const campos = r.operacao === 'UPDATE' && r.campos && r.campos.length > 0 ? ` (${r.campos.join(', ')})` : ''
+  if (r.tabela === 'arquivo_downloads') return 'Baixou proposta, declaração ou peça'
   return `${rotuloOperacao(r.operacao)} ${rotuloTabela(r.tabela).toLowerCase()}${campos}`
 }

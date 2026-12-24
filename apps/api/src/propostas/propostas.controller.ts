@@ -219,18 +219,17 @@ export class PropostasController {
     return { id: r.rows[0]?.id, status: 'validando' };
   }
 
-  // Download do documento final (.docx ou PDF): permissão e propostas da própria empresa conferidos no banco; a URL vale 60 s.
+  // Download do documento final (.docx ou PDF): permissão e propostas da própria empresa conferidos no banco, que registra quem baixou; a URL vale 60 s.
   @Permissao('propostas', 'visualizar')
   @Post('empresas/:empresa/propostas/:id/download')
   @HttpCode(200)
   async baixar(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
     const { formato } = validar(downloadSchema, corpo ?? {});
-    const r = await this.q(req, async (tx) => (await sql<{ chave: string | null; pdf: string | null; versao: number }>`
-      select arquivo_chave as chave, arquivo_pdf_chave as pdf, versao from priv.propostas where id = ${id}::uuid and empresa_id = ${empresa}::uuid and status = 'final' and arquivo_chave is not null`.execute(tx)).rows[0]);
-    const chave = formato === 'pdf' ? r?.pdf : r?.chave;
-    if (!r || !chave) throw new NotFoundException();
+    const r = await this.q(req, async (tx) => (await sql<{ chave: string; nome: string }>`
+      select chave, nome from priv.registrar_download_gerado(${empresa}::uuid, 'proposta', ${id}::uuid, ${formato})`.execute(tx)).rows[0]);
+    if (!r) throw new NotFoundException();
     try {
-      return { url: await this.s3.urlParaBaixar(chave, `proposta-v${String(r.versao)}.${formato}`), expiraEmSegundos: 60 };
+      return { url: await this.s3.urlParaBaixar(r.chave, `${r.nome}.${formato}`), expiraEmSegundos: 60 };
     } catch {
       throw new ServiceUnavailableException('Armazenamento indisponível.');
     }

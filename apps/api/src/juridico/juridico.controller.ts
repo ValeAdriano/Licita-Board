@@ -199,12 +199,11 @@ export class JuridicoController {
   @HttpCode(200)
   async baixar(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Body() corpo: unknown) {
     const { formato } = validar(downloadSchema, corpo ?? {});
-    const r = await this.q(req, async (tx) => (await sql<{ chave: string | null; pdf: string | null; tipo: string }>`
-      select arquivo_chave as chave, arquivo_pdf_chave as pdf, tipo from priv.pecas where id = ${id}::uuid and empresa_id = ${empresa}::uuid and status in ('final', 'protocolada', 'respondida') and arquivo_chave is not null`.execute(tx)).rows[0]);
-    const chave = formato === 'pdf' ? r?.pdf : r?.chave;
-    if (!r || !chave) throw new NotFoundException();
+    const r = await this.q(req, async (tx) => (await sql<{ chave: string; nome: string }>`
+      select chave, nome from priv.registrar_download_gerado(${empresa}::uuid, 'peca', ${id}::uuid, ${formato})`.execute(tx)).rows[0]);
+    if (!r) throw new NotFoundException();
     try {
-      return { url: await this.s3.urlParaBaixar(chave, `${r.tipo}.${formato}`), expiraEmSegundos: 60 };
+      return { url: await this.s3.urlParaBaixar(r.chave, `${r.nome}.${formato}`), expiraEmSegundos: 60 };
     } catch {
       throw new ServiceUnavailableException('Armazenamento indisponível.');
     }
