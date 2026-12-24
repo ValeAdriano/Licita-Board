@@ -105,6 +105,9 @@ class GuardTest(unittest.TestCase):
             "bash -c 'git push origin main:producao'", "if true; then railway down; fi", "echo $(railway redeploy)", "(railway down)",
             "git --no-pager push origin main:producao", "git -c a=b --git-dir .git push origin main:producao", "git push origin \\\n main:producao",
             "git push origin 'refs/heads/*'", "git push origin :", "git push --branches origin", "git switch producao; git push origin HEAD",
+            "timeout 60 git push origin main:producao", "echo main:producao | xargs git push origin", "eval railway down", "echo \"ok $(git push origin main:producao)\"",
+            "x=`railway down`", "git push origin 2>&1 main:producao", "git push -o ci.skip origin main:producao", "cd /pasta/que/nao/existe && git push",
+            "cd \"$PASTA\" && git push origin HEAD", "gh pr -R x/y merge 12", "gh api -X PUT repos/x/y/pulls/3/merge", "bash 'infra/railway/subir.sh",
             "gh pr merge 12 --merge", "gh api -X POST repos/x/y/merges -f base=producao -f head=main", "git push origin 'main:producao",
         ):
             with self.subTest(cmd=cmd):
@@ -113,7 +116,8 @@ class GuardTest(unittest.TestCase):
             "git push origin dev", "git push origin main", "git log origin/producao..main", "git rev-parse origin/producao; git push origin dev",
             "railway status", "railway logs --service api", "railway config plan", "cat infra/railway/subir.sh",
             "echo 'railway redeploy explicado'", "git tag -m 'push na producao pede ok' x && git push origin dev", "git stash push -m producao",
-            "gh pr view 12", "gh pr create --base dev", "npx railway status", "grep -rn railway infra", "git push -u origin feat/x", "git show producao:README.md",
+            "gh pr view 12", "gh pr create --base dev", "git push origin dev 2>&1 | tail -1 && git switch main", "npm i -g @railway/cli", "command -v railway",
+            "gh api repos/x/y/pulls/3", "npx railway status", "grep -rn railway infra", "git push -u origin feat/x", "git show producao:README.md",
         ):
             with self.subTest(cmd=cmd):
                 self.assertAllowed(run("Bash", {"command": cmd}))
@@ -128,7 +132,8 @@ class GuardTest(unittest.TestCase):
                 confere(subprocess.run([sys.executable, str(GUARD)], input=payload, capture_output=True, text=True,
                                        env={**os.environ, "CLAUDE_PROJECT_DIR": d}, check=False))
                 # de outra pasta, chegando nela por cd ou por -C
-                for cmd in (f"cd {d} && git push", f"git -C {d} push origin HEAD"):
+                for cmd in (f"cd {d} && git push", f"git -C {d} push origin HEAD", f"cd {d} && git push origin 2>&1 | tail -1", f"cd {d} && git push origin +@",
+                            f"cd {d} && git push -o ci.skip origin"):
                     confere(run("Bash", {"command": cmd}))
 
     def test_service_role_no_worker_permitido(self) -> None:

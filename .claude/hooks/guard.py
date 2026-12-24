@@ -37,8 +37,10 @@ RLS_OFF = re.compile(r"disable\s+row\s+level\s+security|using\s*\(\s*true\s*\)",
 # Produção é o Railway: push na branch `producao` publica (CLAUDE.md, "Só com confirmação do Adriano").
 # Evita engano do agente; não é barreira contra quem quer contornar (essa é a regra de branch do GitHub).
 RAILWAY_LEITURA = {"status", "logs", "log", "whoami", "list", "link", "login", "help"}
-ENVELOPES = {"env", "command", "exec", "time", "nohup", "sudo", "npx", "then", "do", "else", "if", "while", "until", "!", "{"}
 GIT_COM_VALOR = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
+PUSH_COM_VALOR = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+SHELLS = {"sh", "bash", "zsh"}
+SO_LEEM = {"echo", "printf", "grep", "rg", "cat", "sed", "awk", "head", "tail", "ls", "find", "wc", "diff", "which"}  # citar não é executar
 
 DESTRUCTIVE_BASH = [
     (re.compile(r"git\s+push\b.*(--force\b|--force-with-lease\b|\s-f\b)"), "git push forçado"),
@@ -165,54 +167,79 @@ def check_file(tool_input: dict[str, object]) -> None:
         block(f"float em rules/ ({path}). Use decimal.Decimal.")
 
 
+def programa(token: str) -> str:
+    return "railway" if token.startswith("@railway/cli") else os.path.basename(token).split("@")[0]
+
+
 def comandos(command: str) -> list[list[str]]:
-    """Separa a linha em comandos simples, sem variáveis de ambiente nem envelopes (env, npx, then...). ValueError se não der para ler."""
+    """Separa a linha em comandos simples, sem os redirecionamentos. ValueError se não der para ler (aspas abertas)."""
     lex = shlex.shlex(command.replace("\\\n", " ").replace("\n", " ; ").replace("`", " ; "), posix=True, punctuation_chars=True)
     lex.commenters = ""
     lex.whitespace_split = True
     saida: list[list[str]] = [[]]
+    pula = False
     for t in lex:
-        if t and set(t) <= set("();<>|&"):
-            saida.append([])
-        elif not (not saida[-1] and (t == "$" or t in ENVELOPES or t.startswith("-") or re.match(r"\w+=", t))):
+        if pula:
+            pula = False
+        elif t and set(t) <= set("();<>|&"):
+            if "<" in t or ">" in t:
+                pula = True
+                if saida[-1] and saida[-1][-1].isdigit():
+                    saida[-1].pop()
+            else:
+                saida.append([])
+        else:
             saida[-1].append(t)
     return [c for c in saida if c]
 
 
-def branch_em(pasta: str) -> str:
-    return subprocess.run(["git", "-C", pasta, "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
+def sem_opcoes(args: list[str], com_valor: set[str]) -> list[str]:
+    return [a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] not in com_valor)]
 
 
 def push_publica(args: list[str], pasta: str, trocou: bool) -> bool:
     if any(re.search(r"\bproducao\b|\*", a) or a in (":", "+:", "--all", "--branches", "--mirror") for a in args):
         return True
-    destinos = [a for a in args if not a.startswith("-")][1:]
-    return (not destinos or "HEAD" in destinos) and (trocou or branch_em(pasta) == "producao")
+    destinos = [a.lstrip("+") for a in sem_opcoes(args, PUSH_COM_VALOR)[1:]]
+    if destinos and not {"HEAD", "@"} & set(destinos):
+        return False
+    r = subprocess.run(["git", "-C", pasta, "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True, check=False)
+    return trocou or r.returncode > 1 or r.stdout.strip() == "producao"  # pasta que não dá para ler: pergunta
 
 
 def publica(command: str) -> bool:
     try:
         lista = comandos(command)
-    except ValueError:  # aspas abertas: na dúvida, pergunta
-        return re.search(r"\bpush\b|\brailway\b", command) is not None
+    except ValueError:
+        return re.search(r"push|railway|subir\.sh|producao|\bgh\b", command) is not None
+    if any(publica(a or b) for a, b in re.findall(r"\$\(([^()]*)\)|`([^`]*)`", command)):
+        return True
     pasta, trocou = PROJECT_DIR, False
-    for nome, *args in lista:
-        base = "railway" if nome.startswith("@railway/cli") else os.path.basename(nome).split("@")[0]
-        if base in {"sh", "bash", "zsh"}:
-            if any(re.fullmatch(r"-\w*c", a) for a in args) and any(publica(a) for a in args if not a.startswith("-")):
-                return True
-            base = os.path.basename(next((a for a in args if not a.startswith("-")), ""))
-        if base == "subir.sh":
+    for tokens in lista:
+        if programa(tokens[0]) in SO_LEEM:
+            continue
+        if tokens[0] == "cd" and len(tokens) > 1:
+            pasta = os.path.join(pasta, os.path.expanduser(tokens[1]))
+            continue
+        # o programa pode vir depois de env, npx, timeout, xargs, then...
+        i = next((i for i, t in enumerate(tokens) if programa(t) in {"git", "railway", "gh", "subir.sh"} | SHELLS), None)
+        if i is None:
+            continue
+        nome, args = programa(tokens[i]), tokens[i + 1 :]
+        if nome in SHELLS and any(programa(a) == "subir.sh" or publica(a) for a in args):
             return True
-        if base == "cd" and args:
-            pasta = os.path.join(pasta, os.path.expanduser(args[0]))
-        elif base == "railway":
-            sub = [a for a in args if not a.startswith("-")]
+        if nome == "subir.sh":
+            return True
+        if nome == "railway":
+            sub = sem_opcoes(args, set())
             if sub and sub[0] not in RAILWAY_LEITURA and sub[:2] != ["config", "plan"]:
                 return True
-        elif base == "gh" and (args[:2] == ["pr", "merge"] or (args[:1] == ["api"] and any("producao" in a for a in args))):
-            return True
-        elif base == "git":
+        elif nome == "gh":
+            if sem_opcoes(args, {"-R", "--repo"})[:2] == ["pr", "merge"]:
+                return True
+            if "api" in args and re.search(r"producao|/merges?\b|git/refs|mergePullRequest|AutoMerge|updateRef", " ".join(args)):
+                return True
+        elif nome == "git":
             onde = pasta
             while args and args[0].startswith("-"):
                 if args[0] == "-C" and len(args) > 1:
@@ -220,7 +247,7 @@ def publica(command: str) -> bool:
                 args = args[2 if args[0] in GIT_COM_VALOR else 1 :]
             if args[:1] in (["switch"], ["checkout"]) and "producao" in args:
                 trocou = True
-            elif args[:1] == ["push"] and push_publica(args[1:], onde, trocou):
+            elif args[:1] == ["push"] and (push_publica(args[1:], onde, trocou) or programa(tokens[0]) == "xargs"):
                 return True
     return False
 
