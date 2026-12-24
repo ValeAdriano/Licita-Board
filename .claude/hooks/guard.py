@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from pathlib import PurePosixPath
@@ -34,12 +35,10 @@ FLOAT_MONEY = re.compile(r"\bfloat\s*\(|:\s*float\b|->\s*float\b")
 RLS_OFF = re.compile(r"disable\s+row\s+level\s+security|using\s*\(\s*true\s*\)", re.IGNORECASE)
 
 # Produção é o Railway: push na branch `producao` publica (CLAUDE.md, "Só com confirmação do Adriano").
-GIT_PUSH = re.compile(r"\bgit\s+(?:-[Cc]\s+\S+\s+)*push\b[^;&|\n]*")
-VAI_PARA_PRODUCAO = re.compile(r"\bgit\s+(?:switch|checkout)\s+(?:-\S+\s+)*producao\b")
-RAILWAY = re.compile(
-    r"(?:^|[;&|(\n]|\bnpx\s)\s*(?:-\S+\s+)*(?:railway|@railway/cli)\s+(?!status\b|logs?\b|whoami\b|list\b|link\b|login\b|config\s+plan\b|help\b|--)"
-    r"|(?:^|[;&|(\n]|\b(?:ba|z)?sh\s)\s*\S*infra/railway/subir\.sh",
-)
+# Evita engano do agente; não é barreira contra quem quer contornar (essa é a regra de branch do GitHub).
+RAILWAY_LEITURA = {"status", "logs", "log", "whoami", "list", "link", "login", "help"}
+ENVELOPES = {"env", "command", "exec", "time", "nohup", "sudo", "npx", "then", "do", "else", "if", "while", "until", "!", "{"}
+GIT_COM_VALOR = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
 
 DESTRUCTIVE_BASH = [
     (re.compile(r"git\s+push\b.*(--force\b|--force-with-lease\b|\s-f\b)"), "git push forçado"),
@@ -166,17 +165,64 @@ def check_file(tool_input: dict[str, object]) -> None:
         block(f"float em rules/ ({path}). Use decimal.Decimal.")
 
 
+def comandos(command: str) -> list[list[str]]:
+    """Separa a linha em comandos simples, sem variáveis de ambiente nem envelopes (env, npx, then...). ValueError se não der para ler."""
+    lex = shlex.shlex(command.replace("\\\n", " ").replace("\n", " ; ").replace("`", " ; "), posix=True, punctuation_chars=True)
+    lex.commenters = ""
+    lex.whitespace_split = True
+    saida: list[list[str]] = [[]]
+    for t in lex:
+        if t and set(t) <= set("();<>|&"):
+            saida.append([])
+        elif not (not saida[-1] and (t == "$" or t in ENVELOPES or t.startswith("-") or re.match(r"\w+=", t))):
+            saida[-1].append(t)
+    return [c for c in saida if c]
+
+
+def branch_em(pasta: str) -> str:
+    return subprocess.run(["git", "-C", pasta, "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
+
+
+def push_publica(args: list[str], pasta: str, trocou: bool) -> bool:
+    if any(re.search(r"\bproducao\b|\*", a) or a in (":", "+:", "--all", "--branches", "--mirror") for a in args):
+        return True
+    destinos = [a for a in args if not a.startswith("-")][1:]
+    return (not destinos or "HEAD" in destinos) and (trocou or branch_em(pasta) == "producao")
+
+
 def publica(command: str) -> bool:
-    if RAILWAY.search(command):
-        return True
-    pushes = GIT_PUSH.findall(command)
-    if not pushes:
-        return False
-    if any(re.search(r"\bproducao\b|\s--(?:all|mirror)\b", p) for p in pushes) or VAI_PARA_PRODUCAO.search(command):
-        return True
-    atual = subprocess.run(["git", "-C", PROJECT_DIR, "symbolic-ref", "--short", "-q", "HEAD"],
-                           capture_output=True, text=True, check=False).stdout.strip()
-    return atual == "producao"
+    try:
+        lista = comandos(command)
+    except ValueError:  # aspas abertas: na dúvida, pergunta
+        return re.search(r"\bpush\b|\brailway\b", command) is not None
+    pasta, trocou = PROJECT_DIR, False
+    for nome, *args in lista:
+        base = "railway" if nome.startswith("@railway/cli") else os.path.basename(nome).split("@")[0]
+        if base in {"sh", "bash", "zsh"}:
+            if any(re.fullmatch(r"-\w*c", a) for a in args) and any(publica(a) for a in args if not a.startswith("-")):
+                return True
+            base = os.path.basename(next((a for a in args if not a.startswith("-")), ""))
+        if base == "subir.sh":
+            return True
+        if base == "cd" and args:
+            pasta = os.path.join(pasta, os.path.expanduser(args[0]))
+        elif base == "railway":
+            sub = [a for a in args if not a.startswith("-")]
+            if sub and sub[0] not in RAILWAY_LEITURA and sub[:2] != ["config", "plan"]:
+                return True
+        elif base == "gh" and (args[:2] == ["pr", "merge"] or (args[:1] == ["api"] and any("producao" in a for a in args))):
+            return True
+        elif base == "git":
+            onde = pasta
+            while args and args[0].startswith("-"):
+                if args[0] == "-C" and len(args) > 1:
+                    onde = os.path.join(onde, args[1])
+                args = args[2 if args[0] in GIT_COM_VALOR else 1 :]
+            if args[:1] in (["switch"], ["checkout"]) and "producao" in args:
+                trocou = True
+            elif args[:1] == ["push"] and push_publica(args[1:], onde, trocou):
+                return True
+    return False
 
 
 def check_bash(tool_input: dict[str, object]) -> None:

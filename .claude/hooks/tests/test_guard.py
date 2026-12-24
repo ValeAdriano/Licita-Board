@@ -101,13 +101,19 @@ class GuardTest(unittest.TestCase):
             "git push origin --all", "git push --mirror", "git switch producao && git merge --ff-only main && git push",
             "railway config apply", "railway config apply --yes", "railway variable set X=1 --service api", "railway redeploy --service web --yes",
             "npx @railway/cli config apply", "cd infra && railway down", "infra/railway/subir.sh --yes", "bash infra/railway/subir.sh",
+            "npx -y @railway/cli@latest up", "env X=1 railway redeploy", "X=1 railway down", "/opt/homebrew/bin/railway config apply", "cd infra/railway && ./subir.sh",
+            "bash -c 'git push origin main:producao'", "if true; then railway down; fi", "echo $(railway redeploy)", "(railway down)",
+            "git --no-pager push origin main:producao", "git -c a=b --git-dir .git push origin main:producao", "git push origin \\\n main:producao",
+            "git push origin 'refs/heads/*'", "git push origin :", "git push --branches origin", "git switch producao; git push origin HEAD",
+            "gh pr merge 12 --merge", "gh api -X POST repos/x/y/merges -f base=producao -f head=main", "git push origin 'main:producao",
         ):
             with self.subTest(cmd=cmd):
                 self.assertAsks(run("Bash", {"command": cmd}))
         for cmd in (
             "git push origin dev", "git push origin main", "git log origin/producao..main", "git rev-parse origin/producao; git push origin dev",
             "railway status", "railway logs --service api", "railway config plan", "cat infra/railway/subir.sh",
-            "echo 'railway redeploy explicado'",
+            "echo 'railway redeploy explicado'", "git tag -m 'push na producao pede ok' x && git push origin dev", "git stash push -m producao",
+            "gh pr view 12", "gh pr create --base dev", "npx railway status", "grep -rn railway infra", "git push -u origin feat/x", "git show producao:README.md",
         ):
             with self.subTest(cmd=cmd):
                 self.assertAllowed(run("Bash", {"command": cmd}))
@@ -121,6 +127,9 @@ class GuardTest(unittest.TestCase):
                 payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push"}})
                 confere(subprocess.run([sys.executable, str(GUARD)], input=payload, capture_output=True, text=True,
                                        env={**os.environ, "CLAUDE_PROJECT_DIR": d}, check=False))
+                # de outra pasta, chegando nela por cd ou por -C
+                for cmd in (f"cd {d} && git push", f"git -C {d} push origin HEAD"):
+                    confere(run("Bash", {"command": cmd}))
 
     def test_service_role_no_worker_permitido(self) -> None:
         self.assertAllowed(run("Write", {"file_path": path("apps/worker/src/worker/settings.py"), "content": "supabase_service_role_key"}))
