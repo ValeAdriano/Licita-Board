@@ -293,7 +293,7 @@ Erros: `400` filtro inválido (valor não decimal, `de > ate`, texto curto); `40
   - A reautenticação vale uma vez e registra o cenário em que foi usada; ela não é emitida já presa a um cenário (mesmo mecanismo das outras aprovações). CA-15 foi testado assim.
   - A rota do piso devolve também o total e a base, porque há disputa pelo total. Nada de custo nem margem.
   - Pós-negociação abaixo do mínimo gera selo na tela; não gera notificação.
-  - Fica para depois (5b): proposta final usando o preço pós-negociação.
+  - ✅ 5b feito em 2026-12-24 (Q-66, migration `20261223190000`): o cenário `pos_negociacao` calculado pode ser aprovado (`precos/aprovar` + ver custos); abaixo do mínimo comercial **ou** do mínimo autorizado exige justificativa e reautenticação. A proposta `final` (Fase 08) usa só itens com esse preço aprovado. Mudou custo, tributo ou quantidade: a aprovação cai. Aprovar depois um mínimo autorizado maior que o preço negociado também a derruba, para a alçada ser pedida de novo.
 - **Fontes:** Prompt Mestre 7.4 (cenários: preço inicial, preço-alvo, preço mínimo autorizado, preço após negociação, margem resultante; empate ficto ME/EPP e direito de nova oferta; risco de inexequibilidade parametrizado), 7.2, 7.3, 7.5 (sigilo "Ver custos e margens"), 7.6 (alçada, reautenticação e justificativa abaixo do mínimo), 8.2 (proposta final "atualiza o preço final"), 9.2 (valores inicial/final, melhor lance); plano, Fase 07 ("Cenários: inicial, alvo, mínimo autorizado, pós-negociação; simulação de empate ficto ME/EPP") e Onda 5 (`priv.cenarios_preco`); regras 14 e 15. Código conferido: `rules/precos.py` (`calcular`, `empate_ficto`), `worker/preco.py`, `priv.precificacoes`/`priv.preco_linhas` (migration `20261111100000`), `priv.aprovar_preco` com step-up `preco_abaixo_minimo` (migration `20261123100000`), `apps/api/src/precos/precos.controller.ts`, `features/precos/Calculadora.tsx`.
 
 > **Princípios:** cenário é **o mesmo cálculo da precificação com outro preço unitário**, nunca outro conjunto de custos: as linhas de custo e os percentuais continuam sendo os de `priv.precificacoes` (um custo, uma verdade). Todo número de cenário (preço arredondado, total, margens, diferença para o estimado, abaixo do mínimo, inexequibilidade, empate ficto) sai de `rules/precos.py` em `Decimal` (regra 15, 100% de cobertura), gravado pelo worker; a API só grava o preço informado e enfileira. A IA não sugere cenário nem lance. O sistema **não dá lance** (regra 17): o "mínimo autorizado" é um limite interno para a pessoa que opera a sessão no portal.
@@ -370,7 +370,7 @@ Erros: `400` filtro inválido (valor não decimal, `de > ate`, texto curto); `40
 
 **Mudanças em `priv.precificacoes` (migration nova):** `percentual_empate_pct numeric(9,4)` (≥ 0, ≤ 100; nulo = "não parametrizado"; a tela oferece o padrão do Prompt, 5% pregão e 10% demais, **marcado ⚖️ não validado**), usado junto do `me_epp` e do `modalidade_empate` que já existem.
 
-**Checks:** `(aprovado_por is null) = (aprovado_em is null)`; `aprovado_em is null or tipo = 'minimo_autorizado'`; `melhor_oferta_unit is null or tipo in ('minimo_autorizado', 'alvo', 'pos_negociacao')`.
+**Checks:** `(aprovado_por is null) = (aprovado_em is null)`; `aprovado_em is null or tipo in ('minimo_autorizado', 'pos_negociacao')` (desde o Q-66); `melhor_oferta_unit is null or tipo in ('minimo_autorizado', 'alvo', 'pos_negociacao')`.
 **Unicidade:** `(precificacao_id, tipo) where deleted_at is null`; `(id, empresa_id)`. **Índices:** `(empresa_id)`, `(precificacao_id)`.
 
 **RLS:**
