@@ -1,21 +1,22 @@
 import { Aviso } from '../../ui'
 import { useGet } from '../acesso/useGet'
-import { ABERTOS, hojeSP, inicioDoDia, diaSP, somarDias, type EventoAgenda } from './comum'
+import { ABERTOS, hojeSP, inicioDoDia, diaSP, orgaoAtrasado, somarDias, type EventoAgenda } from './comum'
 import { EventoLinha } from './EventoLinha'
 
 // Resumo do topo da agenda: o que exige ação agora. Só conta prazo em aberto (ou já perdido nos últimos 30 dias);
 // o status "Prazo perdido" é marcado pelo worker a cada hora, então há uma janela curta de "atrasado" ainda aberto.
+// A resposta da Administração é prazo do órgão: atrasada pede atenção, mas nunca conta como prazo perdido da empresa.
 export function Resumo({ empresaId }: { empresaId: string }) {
   const hoje = hojeSP()
   const status = [...ABERTOS, 'prazo_perdido'].join(',')
   const q = `/empresas/${empresaId}/agenda/eventos?status=${status}&de=${encodeURIComponent(inicioDoDia(somarDias(hoje, -30)))}&ate=${encodeURIComponent(inicioDoDia(somarDias(hoje, 8)))}`
   const eventos = useGet<EventoAgenda[]>(q)
   const lista = (eventos.dados ?? []).filter((e) => e.dataLimite)
-  const perdidos = lista.filter((e) => e.status === 'prazo_perdido' || (e.tipo !== 'disputa' && diaSP(e.dataLimite!) < hoje))
+  const perdidos = lista.filter((e) => e.status === 'prazo_perdido' || (e.tipo !== 'disputa' && !orgaoAtrasado(e) && diaSP(e.dataLimite!) < hoje))
   const emAberto = lista.filter((e) => !perdidos.includes(e))
   const hojeLista = emAberto.filter((e) => diaSP(e.dataLimite!) === hoje)
   const proximos = emAberto.filter((e) => diaSP(e.dataLimite!) > hoje && diaSP(e.dataLimite!) <= somarDias(hoje, 7))
-  const urgentes = [...perdidos, ...hojeLista].slice(0, 5)
+  const urgentes = [...perdidos, ...hojeLista, ...emAberto.filter(orgaoAtrasado)].slice(0, 5)
   const cartoes = [
     { rotulo: 'Prazo perdido', n: perdidos.length, destaque: perdidos.length > 0 ? 'text-error-primary' : 'text-primary' },
     { rotulo: 'Vencem hoje', n: hojeLista.length, destaque: hojeLista.length > 0 ? 'text-warning-primary' : 'text-primary' },

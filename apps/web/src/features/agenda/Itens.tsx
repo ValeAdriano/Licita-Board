@@ -109,7 +109,7 @@ function EditarParticipacao({ empresaId, item, responsaveis, aoFechar, aoSalvar 
         <Campo rotulo="Versão" value={f.versao} onChange={(v) => setF({ ...f, versao: v })} maxLength={120} />
         <Campo rotulo="Valor unitário (R$)" inputMode="decimal" value={f.valorUnitario} onChange={(v) => setF({ ...f, valorUnitario: v })} dica="Digitação manual. A formação de preço entra na Fase 7." />
         <Campo rotulo="Valor total (R$)" inputMode="decimal" value={f.valorTotal} onChange={(v) => setF({ ...f, valorTotal: v })} />
-        <AreaTexto rotulo="Atendimento técnico" rows={3} value={f.atendimentoTecnico} onChange={(v) => setF({ ...f, atendimentoTecnico: v })} maxLength={2000} dica="EM DESENVOLVIMENTO: a análise técnica por IA entra na Fase 6; por ora é anotação sua." />
+        <AreaTexto rotulo="Atendimento técnico" rows={3} value={f.atendimentoTecnico} onChange={(v) => setF({ ...f, atendimentoTecnico: v })} maxLength={2000} dica="Anotação sua. A comparação com o edital fica em Análise técnica." />
         <AreaTexto rotulo="Pendências" rows={2} value={f.pendencias} onChange={(v) => setF({ ...f, pendencias: v })} maxLength={2000} />
         <AreaTexto rotulo="Observações" rows={2} value={f.observacoes} onChange={(v) => setF({ ...f, observacoes: v })} maxLength={4000} />
       </div>

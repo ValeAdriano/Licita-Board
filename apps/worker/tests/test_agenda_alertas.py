@@ -151,6 +151,26 @@ def test_prazo_vencido_vira_perdido_com_historico_e_avisa(cena: Any) -> None:
     )
 
 
+def test_resposta_do_orgao_atrasada_nao_e_prazo_perdido_da_empresa(cena: Any) -> None:
+    conn, emp, ac, u = cena
+    ev = _evento(emp, ac, "resposta_administracao", _brt(9))
+    r = processar(conn, AGORA)
+    assert (r.perdidos, r.escalonados, r.emails) == (0, 0, 0)
+    assert _status(ev) == "sugerido"
+    titulos = _admin("select titulo from core.notificacoes where usuario_id = %s", u["gestor"])
+    assert [t[0] for t in titulos] == ["Resposta do órgão atrasada"]
+    assert processar(conn, AGORA).alertas == 0
+
+
+def test_resposta_do_orgao_perto_do_limite_avisa_sem_cobrar_a_equipe(cena: Any) -> None:
+    conn, emp, ac, u = cena
+    _evento(emp, ac, "resposta_administracao", _brt(11))
+    r = processar(conn, AGORA)
+    assert (r.alertas, r.escalonados, r.emails) == (2, 0, 0)
+    titulos = _admin("select titulo from core.notificacoes where usuario_id = %s", u["gestor"])
+    assert [t[0] for t in titulos] == ["Resposta do órgão em 1 dia(s)"]
+
+
 def test_nao_marca_perdido_provisorio_protocolado_nem_disputa(cena: Any) -> None:
     conn, emp, ac, _ = cena
     prov = _evento(emp, ac, "impugnacao", _brt(9), provisorio=True)

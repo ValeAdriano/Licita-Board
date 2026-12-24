@@ -1,11 +1,12 @@
 import { Link } from 'react-router'
 import { Etiqueta } from '../../ui'
-import { corDoStatus, dataHoraSP, STATUS_EVENTO, TIPO_EVENTO, type EventoAgenda } from './comum'
+import { corDoStatus, dataHoraSP, orgaoAtrasado, STATUS_EVENTO, TIPO_EVENTO, type EventoAgenda } from './comum'
 
 // Selos que nunca podem sumir de um prazo: provisório (abertura não confirmada) e regra não validada pelo jurídico.
-export function SelosDoPrazo({ e }: { e: Pick<EventoAgenda, 'provisorio' | 'regraValidada' | 'origemPrazo' | 'tipo'> }) {
+export function SelosDoPrazo({ e }: { e: Pick<EventoAgenda, 'provisorio' | 'regraValidada' | 'origemPrazo' | 'tipo' | 'status' | 'dataLimite'> }) {
   return (
     <>
+      {orgaoAtrasado(e) ? <Etiqueta cor="aviso">Resposta do órgão atrasada</Etiqueta> : null}
       {e.provisorio ? <Etiqueta cor="aviso">Provisório</Etiqueta> : null}
       {!e.regraValidada && e.origemPrazo === 'regra' && e.tipo !== 'disputa' ? <Etiqueta cor="aviso">⚖️ Regra não validada</Etiqueta> : null}
       {e.origemPrazo === 'edital' ? <Etiqueta cor="marca">Prazo do edital</Etiqueta> : null}

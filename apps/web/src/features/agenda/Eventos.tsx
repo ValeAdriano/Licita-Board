@@ -69,7 +69,7 @@ export function Eventos({ empresaId, d, responsaveis, podeEditar, aoMudar }: {
       {podeEditar && d.aberturaConfirmada ? (
         <div className="flex flex-col gap-3 rounded-lg bg-secondary p-3">
           <h3>Registrar fato gerador</h3>
-          <Legenda>EM DESENVOLVIMENTO: nas Fases 9 e 10 estes fatos serão registrados sozinhos. Até lá, informe quando aconteceram para gerar o prazo.</Legenda>
+          <Legenda>O sistema já lança a resposta (peça protocolada), a intenção e as razões (resultado e modo sessão) e as contrarrazões (recurso de terceiro). Use aqui para o que foi feito fora dele.</Legenda>
           <div className="grid gap-3 sm:grid-cols-2">
             <Selecao rotulo="O que aconteceu" value={fato.tipo} onChange={(v) => setFato({ ...fato, tipo: v })} opcoes={Object.entries(FATOS).map(([valor, rotulo]) => ({ valor, rotulo }))} />
             <Campo rotulo="Quando (horário de Brasília)" type="datetime-local" value={fato.quando} onChange={(v) => setFato({ ...fato, quando: v })} />

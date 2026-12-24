@@ -199,7 +199,8 @@ def calcular_acompanhamento(
             "select a.id, a.empresa_id, a.responsavel_id, a.data_abertura, a.abertura_confirmada, a.prazo_esclarecimento_edital, "
             "a.prazo_impugnacao_edital, a.clausula_prazos, o.uf, o.codigo_ibge from priv.acompanhamentos a "
             "join pub.editais e on e.id = a.edital_id join pub.orgaos o on o.id = e.orgao_id "
-            "where a.id = %s and a.deleted_at is null",
+            "where a.id = %s and a.deleted_at is null "
+            "for no key update of a",  # o acompanhamento antes dos eventos: a mesma ordem de priv.lancar_resposta_da_peca
             (acompanhamento_id,),
         )
         a = cur.fetchone()

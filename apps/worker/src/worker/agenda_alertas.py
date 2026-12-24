@@ -33,6 +33,8 @@ TIPO = {
 }  # fmt: skip
 # Disputa é data de sessão e documento_vence é aviso: nenhum "perde o prazo" (não há protocolo a fazer).
 SEM_PERDA = ("disputa", "documento_vence")
+# Este prazo é do órgão: vencido, avisa que a resposta atrasou; nunca é prazo perdido, falta de andamento da equipe nem e-mail.
+DO_ORGAO = "resposta_administracao"
 EMAIL_EM = {
     "D-1",
     "D0",
@@ -107,7 +109,7 @@ def _avisar(
         ),
     )
     r.alertas += 1
-    rotulo = email or (marco if marco in EMAIL_EM else None)
+    rotulo = email or (marco if marco in EMAIL_EM and ev["tipo"] != DO_ORGAO else None)
     if rotulo:
         conn.execute(
             "select ops.enfileirar_pesquisa('email_agenda', %s, %s::jsonb, %s)",
@@ -150,6 +152,19 @@ def processar(conn: psycopg.Connection[Any], agora: datetime) -> Resumo:
             and not ev["provisorio"]
             and ev["data_limite_legal"] < agora
         ):
+            if ev["tipo"] == DO_ORGAO:
+                for u in {*ds["gestores"], *responsaveis}:
+                    _avisar(
+                        conn,
+                        ev,
+                        u,
+                        "perdido",
+                        "Resposta do órgão atrasada",
+                        _corpo(ev),
+                        "agenda_prazo",
+                        r,
+                    )
+                continue
             conn.execute(
                 "update priv.agenda_eventos set status = 'prazo_perdido' where id = %s", (ev["id"],)
             )
@@ -167,12 +182,12 @@ def processar(conn: psycopg.Connection[Any], agora: datetime) -> Resumo:
         marco = marco_atingido(dias)
         if marco is not None:
             m = rotulo_marco(marco)
-            titulo = ("Disputa" if ev["tipo"] == "disputa" else "Prazo") + (
-                " hoje" if marco == 0 else f" em {dias} dia(s)"
-            )
+            titulo = {"disputa": "Disputa", DO_ORGAO: "Resposta do órgão"}.get(
+                ev["tipo"], "Prazo"
+            ) + (" hoje" if marco == 0 else f" em {dias} dia(s)")
             for u in {*ds["todos"], *responsaveis}:
                 _avisar(conn, ev, u, m, titulo, _corpo(ev), "agenda_prazo", r)
-        if ev["tipo"] != "disputa" and deve_escalonar(ev["status"], dias):
+        if ev["tipo"] not in ("disputa", DO_ORGAO) and deve_escalonar(ev["status"], dias):
             for u in ds["gestores"]:
                 novo = _avisar(
                     conn,

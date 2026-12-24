@@ -57,6 +57,9 @@ export const paraCampoLocal = (iso: string | null | undefined): string => (iso ?
 export const inicioDoDia = (dia: string): string => `${dia}T00:00:00-03:00`
 
 export const hojeSP = (): string => diaSP(new Date())
+// Prazo do órgão, não da empresa: atrasado nunca é "prazo perdido".
+export const orgaoAtrasado = (e: Pick<EventoAgenda, 'tipo' | 'status' | 'dataLimite'>): boolean =>
+  e.tipo === 'resposta_administracao' && ABERTOS.includes(e.status) && e.dataLimite !== null && diaSP(e.dataLimite) < hojeSP()
 const utc = (dia: string): Date => new Date(`${dia}T00:00:00Z`)
 export const somarDias = (dia: string, n: number): string => {
   const d = utc(dia)
