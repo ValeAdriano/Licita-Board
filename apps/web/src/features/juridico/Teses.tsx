@@ -20,7 +20,7 @@ export function Teses({ empresaId }: { empresaId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <Aviso texto={erro ?? lista.erro} />
-      <Legenda>Teses aprovadas aparecem na peça do mesmo tipo e alimentam a minuta por IA. Citação fora da base jurídica verificada bloqueia a aprovação. A taxa de deferimento é (deferido + parcialmente deferido) ÷ peças respondidas que usaram a tese. (EM DESENVOLVIMENTO)</Legenda>
+      <Legenda>Teses aprovadas aparecem na peça do mesmo tipo e alimentam a minuta por IA. Citação fora da base jurídica verificada bloqueia a aprovação. A taxa de deferimento é (deferido + parcialmente deferido) ÷ peças respondidas que usaram a tese.</Legenda>
       {pode('juridico', 'elaborar_peca') ? (
         <Cartao><h2>Nova tese</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Selecao rotulo="Tipo de peça" value={n.tipo} onChange={(v) => setN({ ...n, tipo: v })} opcoes={Object.entries(TIPO_PECA_JURIDICO).map(([valor, rotulo]) => ({ valor, rotulo }))} /><Campo rotulo="Título" value={n.titulo} onChange={(v) => setN({ ...n, titulo: v })} maxLength={200} /></div>

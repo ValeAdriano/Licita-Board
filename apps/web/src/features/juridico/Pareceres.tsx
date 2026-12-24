@@ -12,7 +12,7 @@ export function Pareceres({ empresaId }: { empresaId: string }) {
   return (
     <div className="flex flex-col gap-4">
       <Aviso texto={lista.erro} />
-      <Legenda>Aparecem os itens perdidos, inabilitados ou desclassificados (ou em que a empresa não ficou em 1º). A análise da vencedora e a recomendação (recorrer, não recorrer, apenas registrar) são decisão do jurídico. (EM DESENVOLVIMENTO)</Legenda>
+      <Legenda>Aparecem os itens perdidos, inabilitados ou desclassificados (ou em que a empresa não ficou em 1º). A análise da vencedora e a recomendação (recorrer, não recorrer, apenas registrar) são decisão do jurídico.</Legenda>
       {(lista.dados ?? []).length === 0 && !lista.carregando ? <Vazio>Nenhum item com possibilidade de recurso. Registre o resultado do item na tela do acompanhamento.</Vazio> : null}
       <div className="flex flex-col gap-2">
         {(lista.dados ?? []).map((l) => (

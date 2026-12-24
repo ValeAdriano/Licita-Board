@@ -14,7 +14,7 @@ export function AssinaturaRelatorio({ empresaId }: { empresaId: string }) {
       <Aviso texto={erro ?? estado.erro} />
       <Interruptor rotulo="Receber o relatório diário por e-mail" marcado={estado.dados.ativo} desabilitado={enviando}
         aoMudar={(v) => void enviar(async () => { await chamar('PUT', `/empresas/${empresaId}/relatorio-diario`, { ativo: v }); estado.recarregar() })} />
-      <Legenda>Resumo das 7h com oportunidades, disputas e prazos dos próximos 7 dias, pendências e alertas de contratos, só dos módulos que você pode ver. (EM DESENVOLVIMENTO)</Legenda>
+      <Legenda>Resumo das 7h com oportunidades, disputas e prazos dos próximos 7 dias, pendências e alertas de contratos, só dos módulos que você pode ver.</Legenda>
     </div>
   )
 }

@@ -47,7 +47,7 @@ export default function Busca() {
         <Selecao rotulo="UF do órgão (editais e resultados)" value={f.uf} onChange={(v) => setF({ ...f, uf: v })} vazio="Todas" opcoes={UFS.map((u) => ({ valor: u, rotulo: u }))} />
         <div className="flex items-end"><Botao type="submit" disabled={f.q.trim().length < 2} carregando={res.carregando}>Buscar</Botao></div>
       </form>
-      <Legenda>As datas filtram: publicação (editais), validade (documentos), vigência final (contratos), ocorrência (resultados) e criação (peças e produtos). (EM DESENVOLVIMENTO)</Legenda>
+      <Legenda>As datas filtram: publicação (editais), validade (documentos), vigência final (contratos), ocorrência (resultados) e criação (peças e produtos).</Legenda>
       <Aviso texto={res.erro} />
       {consulta === null ? <Vazio>Digite um termo (órgão, objeto, número, marca, motivo…) e escolha os filtros.</Vazio> : null}
       {vazio ? <Vazio>Nada encontrado com esses filtros.</Vazio> : null}
