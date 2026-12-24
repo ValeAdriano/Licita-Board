@@ -81,6 +81,22 @@ describe('parecer recursal: fluxo e A x B', () => {
     await http().delete(`${b0}/conferencias/${id}`).set(bearer(redator)).expect(204);
   });
 
+  it('produto da concorrente: um valor só, com a prova; a API não conclui nada', async () => {
+    const b0 = `/empresas/${empA}/juridico/pareceres`;
+    const req = (await admin.query<{ id: string }>(`insert into priv.requisitos_item (empresa_id, participacao_id, nome, operador, valor_numero, citacao_edital, pagina) values ($1, $2, 'Potência', '>=', 100, 'potência mínima de 100 cv', 7) returning id`, [empA, part])).rows[0]?.id ?? '';
+    const url = `${b0}/${parecer}/requisitos/${req}`;
+    const corpo = { numero: '90.5', texto: null, sim: null, unidadeId: null, prova: 'Ficha, p. 2' };
+    await http().put(url).set(bearer(leitor)).send(corpo).expect(404); // só visualizar
+    await http().put(url).set(bearer(redator)).send({ ...corpo, numero: 90.5 }).expect(400); // número só como texto decimal
+    await http().put(url).set(bearer(redator)).send({ ...corpo, sim: true }).expect(400);
+    await http().put(url).set(bearer(redator)).send({ ...corpo, prova: '' }).expect(400);
+    await http().put(url).set(bearer(redator)).send(corpo).expect(204);
+    const d = (await http().get(`${b0}/participacao/${part}`).set(bearer(leitor)).expect(200)).body as { requisitos: object[]; numeros: unknown[]; unidades: unknown[] };
+    expect(d.requisitos).toEqual([expect.objectContaining({ requisitoId: req, nome: 'Potência', citacaoEdital: 'potência mínima de 100 cv', numero: '90.5', prova: 'Ficha, p. 2', situacao: null })]);
+    expect(d.numeros).toEqual([]); // a linha do produto não aparece como índice
+    expect(d.unidades.length).toBeGreaterThan(0);
+  });
+
   it('análise da vencedora pela IA: só enfileira, limite diário, remover achado; A x B', async () => {
     const b0 = `/empresas/${empA}/juridico/pareceres`;
     await http().post(`${b0}/${parecer}/analisar`).set(bearer(leitor)).expect(404);
@@ -144,6 +160,7 @@ describe('parecer recursal: fluxo e A x B', () => {
       const documento = { apresentado: false, validade: null, semVencimento: false };
       const num = { rotulo: 'Liquidez geral', numerador: '1', denominador: '1', sentido: 'minimo', limite: '1' };
       await http().put(`${raiz}/${id}/exigencias/${exigencia}`).set(bearer(token)).send(documento).expect(204);
+      const requisito = (await admin.query<{ id: string }>(`insert into priv.requisitos_item (empresa_id, participacao_id, nome, operador, valor_numero, citacao_edital) values ($1, $2, 'Potência', '>=', 1, 'Citação fictícia do edital') returning id`, [empresa, participacao])).rows[0]?.id ?? '';
       const numero = ((await http().post(`${raiz}/${id}/numeros`).set(bearer(token)).send(num).expect(201)).body as { id: string }).id;
       // Simula a conferência do worker, permitindo abrir recurso se houvesse falha de isolamento.
       await admin.query(`update priv.pareceres_recursais set validacao = '[]', validada_em = now(), bloqueado = false where id = $1`, [id]);
@@ -168,6 +185,7 @@ describe('parecer recursal: fluxo e A x B', () => {
           { metodo: 'put', path: `/${id}/achados/${achado}`, vazio: `/${ausente}/achados/${ausente}`, corpo: dados },
           { metodo: 'delete', path: `/achados/${achado}`, vazio: `/achados/${ausente}`, corpo: {} },
           { metodo: 'put', path: `/${id}/exigencias/${exigencia}`, vazio: `/${ausente}/exigencias/${ausente}`, corpo: documento },
+          { metodo: 'put', path: `/${id}/requisitos/${requisito}`, vazio: `/${ausente}/requisitos/${ausente}`, corpo: { numero: '1', texto: null, sim: null, unidadeId: null, prova: 'Ficha fictícia' } },
           { metodo: 'post', path: `/${id}/numeros`, vazio: `/${ausente}/numeros`, corpo: num },
           { metodo: 'put', path: `/${id}/numeros/${numero}`, vazio: `/${ausente}/numeros/${ausente}`, corpo: num },
           { metodo: 'delete', path: `/conferencias/${numero}`, vazio: `/conferencias/${ausente}`, corpo: {} },
@@ -183,7 +201,7 @@ describe('parecer recursal: fluxo e A x B', () => {
           expect(await snapshot(), caso.path).toEqual(antes);
         }
       }
-    }, 20_000); // 12 rotas x 2 empresas x 2 pedidos, com foto do banco entre eles
+    }, 20_000); // 13 rotas x 2 empresas x 2 pedidos, com foto do banco entre eles
   }
 
 });

@@ -21,6 +21,13 @@ def contem(citacao: str, fonte: str) -> bool:
     return len(c) >= MIN_CARACTERES and c in normalizar(fonte)
 
 
+def conferir_citacao(citacao: str, pagina: int | None, paginas: dict[int, str]) -> int | None:
+    """Página em que a citação foi achada. Com página informada, só vale naquela."""
+    if pagina is not None:
+        return pagina if contem(citacao, paginas.get(pagina, "")) else None
+    return pagina_da_citacao(citacao, paginas)
+
+
 def pagina_da_citacao(citacao: str, paginas: dict[int, str]) -> int | None:
     """Primeira página (em ordem) que contém a citação, ou None."""
     return next((p for p, t in sorted(paginas.items()) if contem(citacao, t)), None)

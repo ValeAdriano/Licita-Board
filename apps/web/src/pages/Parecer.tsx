@@ -6,6 +6,7 @@ import { useAcesso } from '../features/acesso/contexto'
 import { useGet } from '../features/acesso/useGet'
 import { ArquivoTerceiro } from '../features/juridico/ArquivoTerceiro'
 import { ConferenciaConcorrente, type ExigenciaConcorrente, type NumeroConcorrente } from '../features/juridico/ConferenciaConcorrente'
+import type { RequisitoConcorrente, Unidades } from '../features/juridico/ProdutoConcorrente'
 import { RECOMENDACAO } from '../features/juridico/Pareceres'
 import { AreaTexto, Aviso, Botao, CabecalhoPagina, Campo, Cartao, Etiqueta, Legenda, Pagina, Selecao } from '../ui'
 
@@ -17,6 +18,8 @@ interface Detalhe {
   arquivos: { id: string; nome: string; caracteres: number }[]
   exigencias: ExigenciaConcorrente[]
   numeros: NumeroConcorrente[]
+  requisitos: RequisitoConcorrente[]
+  unidades: Unidades
 }
 const TIPO: Record<string, string> = { certidao: 'Certidão', economico_financeiro: 'Econômico-financeiro', atestado: 'Atestado', signatario: 'Signatário', me_epp: 'ME/EPP', produto_tecnico: 'Produto/técnico', proposta: 'Proposta', inexequibilidade: 'Inexequibilidade', outro: 'Outro' }
 const CLASSE: Record<string, string> = { forte: 'Forte', moderada: 'Moderada', fraca: 'Fraca' }
@@ -44,7 +47,7 @@ export default function ParecerPagina() {
       <Link to="/juridico">← Jurídico</Link>
       <CabecalhoPagina titulo={`Viabilidade recursal · item ${r.numeroItem ?? '—'}`} subtitulo={`${r.orgao ?? ''}${r.numeroEdital ? ` · edital nº ${r.numeroEdital}` : ''} · ${r.item ?? ''}`} acoes={p ? <Etiqueta cor="marca">Parecer aberto</Etiqueta> : null} />
       <Aviso texto={erro ?? det.erro} />
-      <Legenda>Resultado: {r.resultado}{r.vencedoraNome ? ` · vencedora: ${r.vencedoraNome}` : ''}{r.vencedoraMarcaModelo ? ` (${r.vencedoraMarcaModelo})` : ''}{r.motivo ? ` · motivo: ${r.motivo}` : ''}. ⚖️ Os critérios de classificação (forte, moderada, fraca) são do jurídico: o sistema só confere se há prova, fundamento da base verificada e citação no texto. (EM DESENVOLVIMENTO)</Legenda>
+      <Legenda>Resultado: {r.resultado}{r.vencedoraNome ? ` · vencedora: ${r.vencedoraNome}` : ''}{r.vencedoraMarcaModelo ? ` (${r.vencedoraMarcaModelo})` : ''}{r.motivo ? ` · motivo: ${r.motivo}` : ''}. ⚖️ Os critérios de classificação (forte, moderada, fraca) são do jurídico: o sistema só confere se há prova, fundamento da base verificada e citação no texto.</Legenda>
       {!p ? (
         editar && r.gatilhoRecursal ? (
           <Cartao><h2>Abrir o parecer</h2>
@@ -73,7 +76,7 @@ export default function ParecerPagina() {
               aoLiberar={async (documentoId) => { await chamar('POST', `${base}/${p.id}/arquivos`, { documentoId }); det.recarregar() }} />
           </> : null}
         </Cartao>
-        <ConferenciaConcorrente base={base} parecerId={p.id} exigencias={det.dados.exigencias} numeros={det.dados.numeros} editar={editar} recarregar={det.recarregarEmFundo} />
+        <ConferenciaConcorrente base={base} parecerId={p.id} exigencias={det.dados.exigencias} numeros={det.dados.numeros} requisitos={det.dados.requisitos} unidades={det.dados.unidades} editar={editar} recarregar={det.recarregarEmFundo} />
         {achados.map((a) => <AchadoCartao key={a.id + a.paginaEdital + String(a.concorrenteConfere)} a={a} parecerId={p.id} editar={editar} enviando={enviando} enviar={enviar} base={base} recarregar={det.recarregar} />)}
         {editar ? <NovoAchado parecerId={p.id} base={base} enviando={enviando} enviar={enviar} recarregar={det.recarregar} /> : null}
         <Cartao><h2>Recomendação do jurídico</h2>

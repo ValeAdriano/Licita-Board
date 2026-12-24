@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { chamar } from '../../api/cliente'
-import { Aviso, Botao, Caixa, Campo, Cartao, Etiqueta, Legenda, Selecao } from '../../ui'
+import { Aviso, Botao, Caixa, Campo, Cartao, Legenda, Selecao } from '../../ui'
 import { useEnvio } from '../acesso/conta/useEnvio'
 import { ehDecimal, paraCampo, paraDecimal } from '../precos/formato'
+import { ProdutoConcorrente, type RequisitoConcorrente, type Unidades } from './ProdutoConcorrente'
+import { Situacao } from './Situacao'
 
 export interface ExigenciaConcorrente {
   exigenciaId: string; nome: string; pasta: string; conferenciaId: string | null; apresentado: boolean | null; validade: string | null; semVencimento: boolean | null
@@ -12,38 +14,34 @@ export interface NumeroConcorrente {
   id: string; rotulo: string; numerador: string; denominador: string; sentido: 'minimo' | 'maximo'; limite: string; apurado: string | null; prova: string | null; situacao: string | null
 }
 
-const SITUACAO: Record<string, ['cinza' | 'aviso' | 'sucesso' | 'erro', string]> = {
-  valido: ['sucesso', 'Válido na sessão'], vencido: ['erro', 'Vencido na sessão'], ausente: ['erro', 'Não apresentado'], depende_conferencia: ['aviso', 'Depende de conferência'],
-  atende: ['sucesso', 'Atende ao edital'], nao_atende: ['erro', 'Não atende ao edital'],
-}
 const TIPO_POR_PASTA: Record<string, string> = { fiscal_trabalhista: 'certidao', economico_financeira: 'economico_financeiro', tecnica: 'atestado' }
 const LIMITE = { minimo: 'mínimo', maximo: 'máximo' } as const
 const data = (v: string | null) => (v ? v.split('-').reverse().join('/') : '—')
 const nulo = (v: string) => v.trim() || null
 
-// Habilitação da concorrente contra o que o edital exige (10.4). A pessoa informa o que viu nos documentos; quem compara é o servidor, com a data da
+// Habilitação e produto da concorrente contra o que o edital exige (10.4). A pessoa informa o que viu nos documentos; quem compara é o servidor, com a data da
 // sessão. Nada aqui classifica a falha nem recomenda recorrer.
-export function ConferenciaConcorrente({ base, parecerId, exigencias, numeros, editar, recarregar }: { base: string; parecerId: string; exigencias: ExigenciaConcorrente[]; numeros: NumeroConcorrente[]; editar: boolean; recarregar: () => void }) {
+export function ConferenciaConcorrente({ base, parecerId, exigencias, numeros, requisitos, unidades, editar, recarregar }: { base: string; parecerId: string; exigencias: ExigenciaConcorrente[]; numeros: NumeroConcorrente[]; requisitos: RequisitoConcorrente[]; unidades: Unidades; editar: boolean; recarregar: () => void }) {
   const { enviando, erro, ok, enviar } = useEnvio()
   const [aberto, setAberto] = useState<string | null>(null)
   const tentativas = useRef(0)
   const reler = useEffectEvent(recarregar)
-  const calculando = exigencias.some((e) => e.conferenciaId && !e.situacao) || numeros.some((n) => !n.situacao)
+  const calculando = exigencias.some((e) => e.conferenciaId && !e.situacao) || numeros.some((n) => !n.situacao) || requisitos.some((r) => r.conferenciaId && !r.situacao)
   useEffect(() => {
     if (!calculando || tentativas.current >= 5) return
     const t = setTimeout(() => { tentativas.current++; reler() }, 2500)
     return () => clearTimeout(t)
-  }, [exigencias, numeros, calculando])
+  }, [exigencias, numeros, requisitos, calculando])
   const gravar = (metodo: 'PUT' | 'POST' | 'DELETE', caminho: string, corpo?: object) => void enviar(async () => { await chamar(metodo, `${base}/${caminho}`, corpo); tentativas.current = 0; setAberto(null); recarregar() })
-  const criarAchado = (tipo: string, descricao: string, prova: string | null) => void enviar(async () => {
-    await chamar('POST', `${base}/${parecerId}/achados`, { tipo, descricao: descricao.slice(0, 600), prova })
+  const criarAchado = (tipo: string, descricao: string, prova: string | null, citacaoEdital?: string) => void enviar(async () => {
+    await chamar('POST', `${base}/${parecerId}/achados`, { tipo, descricao: descricao.slice(0, 600), prova, ...(citacaoEdital ? { citacaoEdital: citacaoEdital.slice(0, 1500) } : {}) })
     recarregar()
     return 'Achado criado abaixo. Confira o tipo, o fundamento e a classificação.'
   })
   const conferidas = exigencias.filter((e) => e.conferenciaId).length
   return (
     <Cartao>
-      <h2>Habilitação da concorrente</h2>
+      <h2>Habilitação e produto da concorrente</h2>
       <Legenda>Informe o que está nos documentos dela. O sistema compara com a data da sessão e com os limites do edital; o que você não conferiu não conta como falta.</Legenda>
       <Aviso texto={erro} /><Aviso tipo="info" texto={ok} />
       {calculando ? <div className="flex flex-wrap items-center gap-3"><Legenda>Calculando o que você informou…</Legenda><Botao variante="texto" onClick={recarregar}>Atualizar</Botao></div> : null}
@@ -94,13 +92,9 @@ export function ConferenciaConcorrente({ base, parecerId, exigencias, numeros, e
       </ul>
       {aberto === 'novo' ? <FormNumero enviando={enviando} cancelar={() => setAberto(null)} salvar={(corpo) => gravar('POST', `${parecerId}/numeros`, corpo)} />
         : editar ? <div><Botao variante="secundario" onClick={() => setAberto('novo')}>Comparar um número</Botao></div> : null}
+      <ProdutoConcorrente parecerId={parecerId} requisitos={requisitos} unidades={unidades} editar={editar} enviando={enviando} aberto={aberto} setAberto={setAberto} gravar={gravar} criarAchado={criarAchado} />
     </Cartao>
   )
-}
-
-function Situacao({ iniciada, valor }: { iniciada: boolean; valor: string | null }) {
-  const [cor, rotulo] = !iniciada ? (['cinza', 'Não conferido'] as const) : valor ? (SITUACAO[valor] ?? (['cinza', valor] as const)) : (['cinza', 'Calculando…'] as const)
-  return <Etiqueta cor={cor}>{rotulo}</Etiqueta>
 }
 
 function FormDocumento({ inicial, enviando, salvar, cancelar }: { inicial: ExigenciaConcorrente; enviando: boolean; salvar: (corpo: object) => void; cancelar: () => void }) {

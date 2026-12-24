@@ -17,7 +17,8 @@ from worker.parecer import analisar, conferir
 from worker.pesquisa.arquivos import _refazer_analises
 from worker.rules.checklist_documental import Exigencia
 from worker.rules.citacoes import Entrada
-from worker.rules.concorrente import AVISO_ME_EPP, documento, numero
+from worker.rules.comparacao import Requisito, Unidade, Valor
+from worker.rules.concorrente import AVISO_ME_EPP, documento, numero, produto
 from worker.rules.parecer import Achado, bloqueia, validar
 
 BASE = [Entrada("lei", "14.133/2021", None, "art. 67")]
@@ -110,6 +111,24 @@ def test_numero_da_concorrente_compara_sem_arredondar() -> None:
         "nao_atende",
         Decimal("0.5001"),
     )
+
+
+def test_produto_da_concorrente_usa_as_regras_do_nosso_e_na_duvida_nao_acusa() -> None:
+    litro, metro = Unidade("L", "volume", Decimal(1)), Unidade("m", "comprimento", Decimal(1))
+    minimo = Requisito(">=", Valor(Decimal(300), unidade=litro))
+    ml = Unidade("mL", "volume", Decimal("0.001"))
+    assert produto(minimo, Valor(Decimal(300000), unidade=ml), citacao_edital_ok=True) == ("atende", None)  # fmt: skip
+    assert produto(minimo, Valor(Decimal(299), unidade=litro), citacao_edital_ok=True) == ("nao_atende", None)  # fmt: skip
+    # citação do edital não encontrada, unidade de outra grandeza ou texto livre: depende de conferência
+    assert produto(minimo, Valor(Decimal(299), unidade=litro), citacao_edital_ok=False)[0] == "depende_conferencia"  # fmt: skip
+    assert produto(minimo, Valor(Decimal(299), unidade=metro), citacao_edital_ok=True)[0] == "depende_conferencia"  # fmt: skip
+    texto = Requisito("contem", Valor(texto="câmbio automático"))
+    assert produto(texto, Valor(texto="Transmissão automática"), citacao_edital_ok=True)[0] == "depende_conferencia"  # fmt: skip
+    assert produto(texto, Valor(texto="Cambio Automatico 6 marchas"), citacao_edital_ok=True) == ("atende", None)  # fmt: skip
+    assert produto(Requisito("sim"), Valor(booleano=False), citacao_edital_ok=True) == ("nao_atende", None)  # fmt: skip
+    # opcional não cumprido não é falha dela
+    assert produto(Requisito("sim", obrigatorio=False), Valor(booleano=False), citacao_edital_ok=True)[0] == "depende_conferencia"  # fmt: skip
+    assert produto(Requisito("sim", obrigatorio=False), Valor(booleano=True), citacao_edital_ok=True) == ("atende", None)  # fmt: skip
 
 
 pytestmark_db = pytest.mark.skipif(
@@ -287,4 +306,27 @@ def test_arquivo_bloqueado_depois_reconfere_o_parecer_que_o_cita(par: Any) -> No
         conferir(par["conn"], par["rid"], par["emp"])
         assert _ach(par)[0][3] is False
     finally:
+        _admin("delete from ops.jobs where tipo = 'validar_parecer'")
+
+
+@pytestmark_db
+def test_matriz_do_produto_da_concorrente_segue_a_citacao_do_edital(par: Any) -> None:
+    jobs = "select count(*) from ops.jobs where tipo = 'validar_parecer' and payload->>'parecer_id' = %s"
+    situacao = "select situacao, aviso is not null from priv.parecer_conferencias"
+    pid = _admin("select participacao_id from priv.pareceres_recursais where id = %s", par["rid"])[0][0]  # fmt: skip
+    q = _admin("insert into priv.requisitos_item (empresa_id, participacao_id, nome, operador, valor_numero, citacao_edital, pagina) values (%s, %s, 'Potência', '>=', 100, 'Cláusula 7.2 marca exigida', 2) returning id", par["emp"], pid)[0][0]  # fmt: skip
+    try:
+        _admin("insert into priv.parecer_conferencias (empresa_id, parecer_id, requisito_id, oferta_numero, prova) values (%s, %s, %s, 90, 'Ficha, p. 2')", par["emp"], par["rid"], q)  # fmt: skip
+        conferir(par["conn"], par["rid"], par["emp"])
+        assert _admin(situacao) == [("nao_atende", False)]
+        # o edital mudou e o trecho sumiu: refaz, e deixa de acusar a concorrente
+        _admin("update pub.edital_arquivos set status_arquivo = 'bloqueado' where edital_id = %s", par["ed"])  # fmt: skip
+        _refazer_analises(par["conn"], par["ed"], "c")
+        par["conn"].commit()
+        assert _admin(jobs, par["rid"]) == [(1,)]
+        conferir(par["conn"], par["rid"], par["emp"])
+        assert _admin(situacao) == [("depende_conferencia", True)]
+    finally:
+        _admin("delete from priv.parecer_conferencias")
+        _admin("delete from priv.requisitos_item where id = %s", q)
         _admin("delete from ops.jobs where tipo = 'validar_parecer'")

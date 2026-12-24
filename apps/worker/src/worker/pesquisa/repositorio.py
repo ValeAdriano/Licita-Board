@@ -92,7 +92,8 @@ def reconferir_pareceres(conn: psycopg.Connection[Any], edital_id: Any, marca: s
     conn.execute(
         "select ops.enfileirar_pesquisa('validar_parecer', r.empresa_id, jsonb_build_object('parecer_id', r.id), 'parecer:' || r.id || ':texto:' || %s) "
         "from priv.pareceres_recursais r join priv.participacoes p on p.id = r.participacao_id join priv.acompanhamentos ac on ac.id = p.acompanhamento_id "
-        "where ac.edital_id = %s and exists (select 1 from priv.parecer_achados c where c.parecer_id = r.id and c.citacao_edital is not null)",
+        "where ac.edital_id = %s and (exists (select 1 from priv.parecer_achados c where c.parecer_id = r.id and c.citacao_edital is not null) "
+        "or exists (select 1 from priv.parecer_conferencias c where c.parecer_id = r.id and c.requisito_id is not null))",
         (marca, edital_id),
     )
 

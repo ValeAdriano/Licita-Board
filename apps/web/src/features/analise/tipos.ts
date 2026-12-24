@@ -1,3 +1,5 @@
+import { semZeros } from '../precos/formato'
+
 // Tipos e rótulos da análise técnica (Fase 06). Valores numéricos chegam e saem como string decimal (regra 14).
 export interface Requisito {
   id: string; nome: string; tipo: string; atributoId: string | null; operador: string; valorNumero: string | null; valorMax: string | null
@@ -47,9 +49,9 @@ export const TIPO_EXIGENCIA: Record<string, string> = {
   obrigatorio: 'Obrigatório', minimo: 'Mínimo', maximo: 'Máximo', faixa: 'Faixa', opcional: 'Opcional', fabrica: 'Exigência de fábrica', certificacao: 'Certificação ou registro',
   garantia: 'Garantia', instalacao: 'Instalação', assistencia: 'Assistência', prazo_entrega: 'Prazo de entrega', outro: 'Outro',
 }
-export const exigido = (r: Requisito, unidades: Dados['unidades']): string => {
+export const exigido = (r: Pick<Requisito, 'operador' | 'valorNumero' | 'valorMax' | 'valorTexto' | 'unidadeId'>, unidades: Dados['unidades']): string => {
   const u = unidades.find((x) => x.id === r.unidadeId)?.simbolo ?? ''
-  const n = (v: string | null) => (v === null ? '' : `${v.replace(/\.?0+$/, '')}${u ? ` ${u}` : ''}`)
+  const n = (v: string | null) => (v === null ? '' : `${semZeros(v)}${u ? ` ${u}` : ''}`)
   if (r.operador === 'entre') return `entre ${n(r.valorNumero)} e ${n(r.valorMax)}`
   if (r.operador === 'sim' || r.operador === 'nao') return OPERADOR[r.operador] ?? r.operador
   return `${OPERADOR[r.operador] ?? r.operador} ${r.valorNumero !== null ? n(r.valorNumero) : r.valorTexto ?? ''}`.trim()

@@ -12,6 +12,7 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 
+from worker.analise import _requisito, _unidades
 from worker.extracao import Cliente
 from worker.llm.analise_vencedora import SISTEMA, VERSAO_PROMPT, interpretar, montar_usuario
 from worker.llm.extracao_requisitos import ErroLLM
@@ -19,7 +20,8 @@ from worker.peca import _base
 from worker.rules import concorrente
 from worker.rules.alertas import FUSO
 from worker.rules.checklist_documental import Exigencia
-from worker.rules.evidencia import contem, pagina_da_citacao
+from worker.rules.comparacao import Valor
+from worker.rules.evidencia import conferir_citacao, contem, pagina_da_citacao
 from worker.rules.parecer import Achado, bloqueia, validar
 
 log = logging.getLogger("worker.parecer")
@@ -52,8 +54,10 @@ def _parecer(
     return r
 
 
-def _conferir_concorrente(conn: psycopg.Connection[Any], r: dict[str, Any]) -> None:
-    """Habilitação e números da concorrente (10.4): grava a situação de cada linha, na data da sessão."""
+def _conferir_concorrente(
+    conn: psycopg.Connection[Any], r: dict[str, Any], paginas: dict[int, str]
+) -> None:
+    """Habilitação, números e produto da concorrente (10.4): grava a situação de cada linha, na data da sessão."""
     # data ainda não confirmada, ou posta em dúvida por retificação, não serve para dizer que o documento dela venceu
     confirmada = (
         r["data_abertura"] is not None
@@ -71,6 +75,13 @@ def _conferir_concorrente(conn: psycopg.Connection[Any], r: dict[str, Any]) -> N
             (r["id"], r["empresa_id"]),
         )
         linhas = cur.fetchall()
+        cur.execute(
+            "select id, operador, valor_numero, valor_max, valor_texto, unidade_id, obrigatorio, citacao_edital, pagina from priv.requisitos_item "
+            "where empresa_id = %s and id = any(%s)",
+            (r["empresa_id"], [c["requisito_id"] for c in linhas if c["requisito_id"]]),
+        )
+        requisitos = {q["id"]: q for q in cur.fetchall()}
+    unidades = _unidades(conn) if requisitos else {}
     for c in linhas:
         situacao: str
         aviso, apurado = None, None
@@ -80,6 +91,18 @@ def _conferir_concorrente(conn: psycopg.Connection[Any], r: dict[str, Any]) -> N
             )
             situacao, aviso = concorrente.documento(
                 exigencia, c["apresentado"], c["validade"], c["sem_vencimento"], sessao
+            )
+        elif c["requisito_id"]:
+            q = requisitos[c["requisito_id"]]
+            oferta = Valor(
+                c["oferta_numero"],
+                c["oferta_texto"],
+                c["oferta_booleano"],
+                unidades.get(c["unidade_id"]),
+            )
+            citada = conferir_citacao(q["citacao_edital"] or "", q["pagina"], paginas) is not None
+            situacao, aviso = concorrente.produto(
+                _requisito(q, unidades), oferta, citacao_edital_ok=citada
             )
         else:
             situacao, apurado = concorrente.numero(
@@ -98,8 +121,8 @@ def conferir(
     r = _parecer(conn, parecer_id, empresa_job)
     if r is None:
         return None
-    _conferir_concorrente(conn, r)
     paginas = _paginas(conn, r["edital_id"])
+    _conferir_concorrente(conn, r, paginas)
     with conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             "select * from priv.parecer_achados where parecer_id = %s and empresa_id = %s order by ordem",

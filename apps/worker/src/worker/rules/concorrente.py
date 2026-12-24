@@ -14,6 +14,7 @@ from worker.rules.checklist_documental import (
     Situacao,
     checklist_documental,
 )
+from worker.rules.comparacao import Requisito, Valor, comparar
 
 # ⚖️ VALIDAR JURÍDICO: LC 123/2006, art. 43, §1º. Só avisa; não muda a situação.
 AVISO_ME_EPP = (
@@ -51,3 +52,28 @@ def numero(
     lado = ROUND_CEILING if maximo else ROUND_FLOOR
     apurado = (numerador / denominador).quantize(Decimal("0.0001"), rounding=lado)
     return "atende" if atende else "nao_atende", apurado
+
+
+def produto(
+    requisito: Requisito, oferta: Valor, *, citacao_edital_ok: bool
+) -> tuple[str, str | None]:
+    """Produto dela contra o requisito, com as regras do nosso. Na dúvida nunca acusa."""
+    if not citacao_edital_ok:
+        return (
+            "depende_conferencia",
+            "Citação do edital não encontrada no texto: confira o requisito na análise técnica.",
+        )
+    cumpre, motivo = comparar(requisito, oferta)
+    if cumpre is None:
+        return "depende_conferencia", f"Não deu para comparar: {motivo}."
+    if not cumpre and not requisito.obrigatorio:
+        return (
+            "depende_conferencia",
+            "Não cumpre, mas o requisito está marcado como opcional na análise técnica.",
+        )
+    if not cumpre and requisito.operador == "contem":
+        return (
+            "depende_conferencia",
+            "O que ela informou não traz a expressão do edital: confira se é equivalente.",
+        )
+    return "atende" if cumpre else "nao_atende", None

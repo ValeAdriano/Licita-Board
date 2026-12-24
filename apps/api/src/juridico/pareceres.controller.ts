@@ -17,6 +17,9 @@ const exigenciaSchema = z.object({ apresentado: z.boolean(), validade: z.iso.dat
   .refine((d) => d.validade === null || (d.apresentado && !d.semVencimento), 'Validade só para documento apresentado e com vencimento.');
 const decimal = z.string().regex(/^\d{1,14}(\.\d{1,4})?$/);
 const numeroSchema = z.object({ rotulo: z.string().trim().min(3).max(200), numerador: z.string().regex(/^-?\d{1,14}(\.\d{1,4})?$/), denominador: decimal, sentido: z.enum(['minimo', 'maximo']), limite: decimal, prova: z.string().trim().max(1000).nullable().optional() }).strict();
+const oferta = z.string().regex(/^-?\d{1,14}(\.\d{1,4})?$/);
+const produtoSchema = z.object({ numero: oferta.nullable(), texto: z.string().trim().min(1).max(500).nullable(), sim: z.boolean().nullable(), unidadeId: z.uuid().nullable(), prova: z.string().trim().min(3).max(1000) }).strict()
+  .refine((d) => [d.numero, d.texto, d.sim].filter((v) => v !== null).length === 1 && (d.unidadeId === null || d.numero !== null), 'Informe um valor: número, texto ou sim/não.');
 const recomendacaoSchema = z.object({ recomendacao: z.enum(['recorrer', 'nao_recorrer', 'apenas_registrar']), justificativa: z.string().trim().min(10).max(1000) }).strict();
 
 // Parecer de viabilidade recursal (spec fase-10, 10.4/10.5). A API só grava por função do banco; o worker confere a EVIDÊNCIA (código puro) e a
@@ -72,8 +75,15 @@ export class PareceresController {
           left join priv.parecer_conferencias c on c.exigencia_id = x.exigencia_id and c.parecer_id = ${(parecer as { id: string }).id}::uuid`.execute(tx)).rows : [];
       const numeros = parecer ? (await sql`
         select id, rotulo, trim_scale(numerador)::text as numerador, trim_scale(denominador)::text as denominador, sentido, trim_scale(limite)::text as limite, apurado::text, prova, situacao
-          from priv.parecer_conferencias where parecer_id = ${(parecer as { id: string }).id}::uuid and empresa_id = ${empresa}::uuid and exigencia_id is null order by created_at, id`.execute(tx)).rows : [];
-      return { resultado: res, parecer: parecer ?? null, achados, arquivos, exigencias, numeros };
+          from priv.parecer_conferencias where parecer_id = ${(parecer as { id: string }).id}::uuid and empresa_id = ${empresa}::uuid and rotulo is not null order by created_at, id`.execute(tx)).rows : [];
+      // Produto da concorrente (10.4) contra os requisitos da análise técnica do item.
+      const requisitos = parecer ? (await sql`
+        select q.id as "requisitoId", q.nome, q.operador, q.valor_numero::text as "valorNumero", q.valor_max::text as "valorMax", q.valor_texto as "valorTexto", q.unidade_id as "unidadeId", q.obrigatorio, q.citacao_edital as "citacaoEdital", q.pagina,
+               c.id as "conferenciaId", trim_scale(c.oferta_numero)::text as numero, c.oferta_texto as texto, c.oferta_booleano as sim, c.unidade_id as "ofertaUnidadeId", c.prova, c.situacao, c.aviso
+          from priv.requisitos_do_parecer(${empresa}::uuid, ${(parecer as { id: string }).id}::uuid) q
+          left join priv.parecer_conferencias c on c.requisito_id = q.id and c.parecer_id = ${(parecer as { id: string }).id}::uuid`.execute(tx)).rows : [];
+      const unidades = requisitos.length > 0 ? (await sql`select id, simbolo, grandeza from pub.unidades order by grandeza, simbolo`.execute(tx)).rows : [];
+      return { resultado: res, parecer: parecer ?? null, achados, arquivos, exigencias, numeros, requisitos, unidades };
     });
     if (!r) throw new NotFoundException();
     return r;
@@ -140,6 +150,15 @@ export class PareceresController {
     const d = validar(exigenciaSchema, corpo);
     await this.q(req, (tx) => sql`
       select priv.conferir_exigencia_concorrente(${empresa}::uuid, ${id}::uuid, ${exigencia}::uuid, ${d.apresentado}, ${d.validade}::date, ${d.semVencimento}, ${d.prova ?? null})`.execute(tx));
+  }
+
+  @Permissao('juridico', 'elaborar_peca')
+  @Put('empresas/:empresa/juridico/pareceres/:id/requisitos/:requisito')
+  @HttpCode(204)
+  async conferirProduto(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Param('id', new ParseUUIDPipe()) id: string, @Param('requisito', new ParseUUIDPipe()) requisito: string, @Body() corpo: unknown) {
+    const d = validar(produtoSchema, corpo);
+    await this.q(req, (tx) => sql`
+      select priv.conferir_produto_concorrente(${empresa}::uuid, ${id}::uuid, ${requisito}::uuid, ${d.numero}::numeric, ${d.texto}, ${d.sim}, ${d.unidadeId}::uuid, ${d.prova})`.execute(tx));
   }
 
   @Permissao('juridico', 'elaborar_peca')

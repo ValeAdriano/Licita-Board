@@ -24,7 +24,7 @@ from worker.rules.comparacao import (
     ranquear_alternativas,
     resumo,
 )
-from worker.rules.evidencia import contem, pagina_da_citacao
+from worker.rules.evidencia import conferir_citacao
 
 log = logging.getLogger("worker.analise")
 
@@ -206,23 +206,15 @@ def analisar(conn: psycopg.Connection[Any], analise_id: str, empresa_job: Any = 
         requisito = _requisito(r, unidades)
         oferta = _oferta(conn, produto, r, unidades, attrs)
         citacao = r["citacao_edital"]
-        pagina_ok: int | None = None
-        if citacao:
-            if r["pagina"] is not None:
-                pagina_ok = r["pagina"] if contem(citacao, paginas.get(r["pagina"], "")) else None
-            else:
-                pagina_ok = pagina_da_citacao(citacao, paginas)
+        pagina_ok = conferir_citacao(citacao, r["pagina"], paginas) if citacao else None
         ant = antes.get(r["id"])
         ficha_citacao_ok: bool | None = None
         if ant and ant["ficha_documento_id"] and ant["ficha_trecho"]:
             pf_doc = paginas_fichas.get(ant["ficha_documento_id"])
             if pf_doc:
-                if ant["ficha_pagina"] is not None:
-                    ficha_citacao_ok = contem(
-                        ant["ficha_trecho"], pf_doc.get(ant["ficha_pagina"], "")
-                    )
-                else:
-                    ficha_citacao_ok = pagina_da_citacao(ant["ficha_trecho"], pf_doc) is not None
+                ficha_citacao_ok = (
+                    conferir_citacao(ant["ficha_trecho"], ant["ficha_pagina"], pf_doc) is not None
+                )
         sem_vinculo = r["atributo_id"] is None and r["tipo_exigencia"] not in (
             "garantia",
             "prazo_entrega",
