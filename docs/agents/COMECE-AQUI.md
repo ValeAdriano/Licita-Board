@@ -28,7 +28,6 @@ Claude Code: hooks rodam os testes relacionados a cada edição e os afetados pe
 
 ## 3. Armadilhas conhecidas
 
-- `scripts/dev-up.sh` pode falhar na primeira subida (o Postgres ainda não aceita conexão quando ele ajusta as senhas): rode de novo.
 - `db/scripts/test-local.sh` troca as senhas dos papéis `vv_*` do servidor por aleatórias: depois rode `scripts/dev-up.sh` (restaura as do `.env`) ou o login da API dá 500. Para rodar o e2e logo após, restaure à mão: `alter role vv_api password '<VV_API_PASSWORD do .env>'` (e `vv_owner`, `vv_worker`).
 - e2e da API: `DATABASE_URL_TEST` (vv_api no `vv_test`, porta 5433) e `DATABASE_URL_ADMIN_TEST` (postgres); não é idempotente em banco reaproveitado, então recrie o `vv_test` antes (test-local). Comando: `npx vitest run --project e2e <nome>` em `apps/api`.
 - Suítes e2e rodam em paralelo no mesmo `vv_test`: na matriz A x B, crie edital/item próprios por caso e compare jobs filtrando pelo `tipo` do módulo (senão uma suíte enxerga os jobs da outra).

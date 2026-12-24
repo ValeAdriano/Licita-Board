@@ -19,7 +19,7 @@ cat > infra/s3/s3.json <<JSON
 JSON
 chmod 600 infra/s3/s3.json
 
-docker compose up -d --build postgres
+docker compose up -d --build --wait postgres
 # Alinha as senhas dos papéis com o .env (db/scripts/test-local.sh as troca no servidor); idempotente.
 docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q <<SQL
 alter role vv_owner password '$VV_OWNER_PASSWORD';
