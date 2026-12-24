@@ -20,7 +20,8 @@ const resultadoSchema = z.object({
 }).strict();
 const filtroSchema = z.object({
   q: z.string().trim().max(100).optional(), status: z.string().max(200).optional(), ano: z.coerce.number().int().min(2000).max(2100).optional(),
-  orgao: z.string().trim().max(100).optional(), marca: z.string().trim().max(100).optional(),
+  orgao: z.string().trim().max(100).optional(), marca: z.string().trim().max(100).optional(), portal: z.string().trim().max(100).optional(),
+  valorMin: dinheiro.optional(), valorMax: dinheiro.optional(),
 }).strict();
 const filtroDocPosteriorSchema = z.object({
   tipo: z.string().trim().max(60).optional(),
@@ -98,7 +99,7 @@ export class ResultadosController {
     return { id: r.rows[0]?.id };
   }
 
-  // Histórico pesquisável (9.4): por texto (órgão, objeto, edital, processo, vencedora, marca, modelo), situação, ano, órgão e marca.
+  // Histórico pesquisável (9.4): por texto (órgão, objeto, edital, processo, vencedora, marca, modelo), situação, ano, órgão, marca, portal e faixa do nosso valor final.
   @Permissao('agenda', 'visualizar')
   @Get('empresas/:empresa/resultados')
   historico(@Req() req: RequisicaoVV, @Param('empresa') empresa: string, @Query() consulta: unknown) {
@@ -110,7 +111,7 @@ export class ResultadosController {
              r.classificacao, r.melhor_lance::text as "melhorLance", r.vencedora_nome as "vencedoraNome", r.vencedora_cnpj as "vencedoraCnpj", r.vencedora_marca_modelo as "vencedoraMarcaModelo",
              r.motivo_perda as motivo, r.situacao_habilitacao as habilitacao, r.ocorrido_em as "ocorridoEm", r.gatilho_recursal as "gatilhoRecursal",
              i.numero_item as "numeroItem", left(i.descricao, 200) as item, e.numero_edital as "numeroEdital", e.processo, left(e.objeto, 200) as objeto, g.razao_social as orgao, g.uf, g.municipio,
-             pa.marca, pa.modelo
+             pa.marca, pa.modelo, a.portal
         from priv.resultados_item r join priv.participacoes pa on pa.id = r.participacao_id join priv.acompanhamentos a on a.id = pa.acompanhamento_id
         left join pub.edital_itens i on i.id = pa.item_id left join pub.editais e on e.id = a.edital_id left join pub.orgaos g on g.id = e.orgao_id
        where r.empresa_id = ${empresa}::uuid
@@ -121,6 +122,9 @@ export class ResultadosController {
          and (${like(f.q)}::text is null or g.razao_social ilike ${like(f.q)}::text escape '\\' or e.objeto ilike ${like(f.q)}::text escape '\\' or e.numero_edital ilike ${like(f.q)}::text escape '\\'
               or e.processo ilike ${like(f.q)}::text escape '\\' or r.vencedora_nome ilike ${like(f.q)}::text escape '\\' or pa.marca ilike ${like(f.q)}::text escape '\\'
               or pa.modelo ilike ${like(f.q)}::text escape '\\' or i.descricao ilike ${like(f.q)}::text escape '\\')
+         and (${like(f.portal)}::text is null or a.portal ilike ${like(f.portal)}::text escape '\\')
+         and (${f.valorMin ?? null}::numeric is null or r.valor_final >= ${f.valorMin ?? null}::numeric)
+         and (${f.valorMax ?? null}::numeric is null or r.valor_final <= ${f.valorMax ?? null}::numeric)
        order by r.ocorrido_em desc limit 200`.execute(tx)).rows);
   }
 

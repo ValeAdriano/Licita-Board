@@ -72,6 +72,14 @@ describe('resultados: fluxo e A x B', () => {
     expect(await lista('?q=Concorrente')).toHaveLength(1);
     expect(await lista(`?ano=${String(new Date().getFullYear())}`)).toHaveLength(1);
     expect(await lista('?ano=2019')).toHaveLength(0);
+    await admin.query(`update priv.acompanhamentos set portal = 'BLL Compras' where empresa_id = $1`, [empA]);
+    await admin.query(`update priv.resultados_item set valor_final = 1500.5 where participacao_id = $1`, [part]);
+    expect(await lista('?portal=bll')).toHaveLength(1);
+    expect(await lista('?portal=BNC')).toHaveLength(0);
+    expect(await lista('?valorMin=1500.5&valorMax=1500.5')).toHaveLength(1); // os limites entram
+    expect(await lista('?valorMin=1500.51')).toHaveLength(0);
+    expect(await lista('?valorMax=1500.49')).toHaveLength(0);
+    await http().get(`/empresas/${empA}/resultados?valorMin=1.500,00`).set(bearer(leitor)).expect(400);
     expect(await lista('?status=homologada,contratada')).toHaveLength(0);
     expect(await lista('?q=%25')).toHaveLength(0); // % literal não vira curinga
     await http().get(`/empresas/${empA}/resultados?q=x&extra=1`).set(bearer(leitor)).expect(400);
