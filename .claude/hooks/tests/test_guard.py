@@ -94,6 +94,34 @@ class GuardTest(unittest.TestCase):
             self.assertAsks(run("Bash", {"command": cmd}))
         self.assertAllowed(run("Bash", {"command": "docker compose up -d --build"}))
 
+    def test_publicar_no_railway_pede_confirmacao(self) -> None:
+        for cmd in (
+            "git push origin main:producao", "git push origin producao", "git push origin HEAD:refs/heads/producao",
+            "git fetch -q && git push -q origin main:producao", "git -C /repo push origin main:producao",
+            "git push origin --all", "git push --mirror", "git switch producao && git merge --ff-only main && git push",
+            "railway config apply", "railway config apply --yes", "railway variable set X=1 --service api", "railway redeploy --service web --yes",
+            "npx @railway/cli config apply", "cd infra && railway down", "infra/railway/subir.sh --yes", "bash infra/railway/subir.sh",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertAsks(run("Bash", {"command": cmd}))
+        for cmd in (
+            "git push origin dev", "git push origin main", "git log origin/producao..main", "git rev-parse origin/producao; git push origin dev",
+            "railway status", "railway logs --service api", "railway config plan", "cat infra/railway/subir.sh",
+            "echo 'railway redeploy explicado'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertAllowed(run("Bash", {"command": cmd}))
+
+    def test_push_sem_destino_na_branch_producao_pede_confirmacao(self) -> None:
+        import tempfile
+
+        for branch, confere in (("producao", self.assertAsks), ("dev", self.assertAllowed)):
+            with self.subTest(branch=branch), tempfile.TemporaryDirectory() as d:
+                subprocess.run(["git", "-C", d, "init", "-q", "-b", branch], check=True)
+                payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git push"}})
+                confere(subprocess.run([sys.executable, str(GUARD)], input=payload, capture_output=True, text=True,
+                                       env={**os.environ, "CLAUDE_PROJECT_DIR": d}, check=False))
+
     def test_service_role_no_worker_permitido(self) -> None:
         self.assertAllowed(run("Write", {"file_path": path("apps/worker/src/worker/settings.py"), "content": "supabase_service_role_key"}))
 

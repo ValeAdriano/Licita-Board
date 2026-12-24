@@ -25,7 +25,7 @@ São finos: cada um aponta para um prompt neutro em `docs/agents/prompts/`, que 
 
 ### Hooks (`.claude/hooks/guard.py`)
 
-Bloqueiam antes de executar: credencial de banco/S3/chave-mestra/service role em `apps/web`, credencial de `vv_worker`/`vv_owner` em `apps/api`, edição de `.env` reais, edição de migration já commitada na `dev` ou no `main` (`db/migrations/`), RLS desligado, `float` em `rules/`. Pedem confirmação em comandos destrutivos (`git push --force`, `docker compose down -v`, `docker volume rm`, `dbmate drop`, comandos de produção, `drop database`, `rm -rf /`...). Se um hook bloquear, **não contorne**: explique ao Adriano e peça orientação.
+Bloqueiam antes de executar: credencial de banco/S3/chave-mestra/service role em `apps/web`, credencial de `vv_worker`/`vv_owner` em `apps/api`, edição de `.env` reais, edição de migration já commitada na `dev` ou no `main` (`db/migrations/`), RLS desligado, `float` em `rules/`. Pedem confirmação no que publica (push na `producao`, `railway` fora de leitura, `infra/railway/subir.sh`) e em comandos destrutivos (`git push --force`, `docker compose down -v`, `docker volume rm`, `dbmate drop`, comandos de produção, `drop database`, `rm -rf /`...). Se um hook bloquear, **não contorne**: explique ao Adriano e peça orientação.
 
 ### Testes em blocos e hooks de teste (setup `claude-setup`, 2026-11-26)
 

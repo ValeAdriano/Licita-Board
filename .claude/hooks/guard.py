@@ -33,6 +33,14 @@ MIGRATION_DIRS = ("db/migrations/",)
 FLOAT_MONEY = re.compile(r"\bfloat\s*\(|:\s*float\b|->\s*float\b")
 RLS_OFF = re.compile(r"disable\s+row\s+level\s+security|using\s*\(\s*true\s*\)", re.IGNORECASE)
 
+# Produção é o Railway: push na branch `producao` publica (CLAUDE.md, "Só com confirmação do Adriano").
+GIT_PUSH = re.compile(r"\bgit\s+(?:-[Cc]\s+\S+\s+)*push\b[^;&|\n]*")
+VAI_PARA_PRODUCAO = re.compile(r"\bgit\s+(?:switch|checkout)\s+(?:-\S+\s+)*producao\b")
+RAILWAY = re.compile(
+    r"(?:^|[;&|(\n]|\bnpx\s)\s*(?:-\S+\s+)*(?:railway|@railway/cli)\s+(?!status\b|logs?\b|whoami\b|list\b|link\b|login\b|config\s+plan\b|help\b|--)"
+    r"|(?:^|[;&|(\n]|\b(?:ba|z)?sh\s)\s*\S*infra/railway/subir\.sh",
+)
+
 DESTRUCTIVE_BASH = [
     (re.compile(r"git\s+push\b.*(--force\b|--force-with-lease\b|\s-f\b)"), "git push forçado"),
     (re.compile(r"git\s+reset\s+--hard\b"), "git reset --hard"),
@@ -123,7 +131,7 @@ def ask(msg: str) -> None:
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "ask",
-            "permissionDecisionReason": f"[guard] Comando destrutivo: {msg}. Exige autorização explícita do Adriano.",
+            "permissionDecisionReason": f"[guard] Comando sensível: {msg}. Exige autorização explícita do Adriano.",
         }
     }
     print(json.dumps(out, ensure_ascii=False))
@@ -158,6 +166,19 @@ def check_file(tool_input: dict[str, object]) -> None:
         block(f"float em rules/ ({path}). Use decimal.Decimal.")
 
 
+def publica(command: str) -> bool:
+    if RAILWAY.search(command):
+        return True
+    pushes = GIT_PUSH.findall(command)
+    if not pushes:
+        return False
+    if any(re.search(r"\bproducao\b|\s--(?:all|mirror)\b", p) for p in pushes) or VAI_PARA_PRODUCAO.search(command):
+        return True
+    atual = subprocess.run(["git", "-C", PROJECT_DIR, "symbolic-ref", "--short", "-q", "HEAD"],
+                           capture_output=True, text=True, check=False).stdout.strip()
+    return atual == "producao"
+
+
 def check_bash(tool_input: dict[str, object]) -> None:
     command = tool_input.get("command")
     if not isinstance(command, str):
@@ -165,6 +186,8 @@ def check_bash(tool_input: dict[str, object]) -> None:
     for pattern, label in DESTRUCTIVE_BASH:
         if pattern.search(command):
             ask(label)
+    if publica(command):
+        ask("muda a PRODUÇÃO (Railway)")
     if re.search(r"\bgit\b[^;&|]*\bcommit\b", command):
         names = reviewers_for(changed_paths())
         if names:
